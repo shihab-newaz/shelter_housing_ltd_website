@@ -1,7 +1,7 @@
 import { Project, ProjectStatus, ElevatorType, ParkingAvailability } from "@/types/project";
 import { completed, ongoing } from "@/assets/Projects";
 import { logoMain } from "@/assets/Logo";
-import { AllahdadBrochure } from "@/assets/Brochure";
+const AllahdadBrochure = "/brochures/shelter-allahdad-jolshiri.pdf";
 
 export const projects: Project[] = [
     {

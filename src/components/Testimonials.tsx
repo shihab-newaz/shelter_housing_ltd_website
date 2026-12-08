@@ -1,3 +1,5 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
 import { Quote } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -61,7 +63,7 @@ const Testimonials = () => {
             <Quote className="w-10 h-10 sm:w-12 sm:h-12 lg:w-16 lg:h-16 text-sage/20 absolute -top-4 sm:-top-6 lg:-top-8 left-1/2 -translate-x-1/2" />
             
             <blockquote className="text-lg sm:text-xl md:text-2xl lg:text-3xl text-primary font-medium mb-6 sm:mb-8 leading-relaxed italic pt-4 sm:pt-0">
-              "{testimonials[activeIndex].quote}"
+              &quot;{testimonials[activeIndex].quote}&quot;
             </blockquote>
 
             <div className="space-y-2">

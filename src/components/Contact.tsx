@@ -1,3 +1,5 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,7 +133,7 @@ const Contact = () => {
               Get In Touch
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Have a question or ready to start your journey with us? We'd love to hear from you.
+              Have a question or ready to start your journey with us? We&apos;d love to hear from you.
             </p>
           </div>
 

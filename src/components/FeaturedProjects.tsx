@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { Carousel, Card } from "@/components/ui/apple-cards-carousel";
 import { projects } from "@/constants/projects";

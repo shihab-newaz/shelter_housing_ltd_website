@@ -17,7 +17,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useOutsideClick } from "@/hooks/use-outside-click";
 
 interface CarouselProps {
-    items: JSX.Element[];
+    items: React.JSX.Element[];
     initialScroll?: number;
 }
 
@@ -43,13 +43,6 @@ export const Carousel = ({ items, initialScroll = 0 }: CarouselProps) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const shouldCenter = items.length < 4;
 
-    useEffect(() => {
-        if (carouselRef.current) {
-            carouselRef.current.scrollLeft = initialScroll;
-            checkScrollability();
-        }
-    }, [initialScroll]);
-
     const checkScrollability = () => {
         if (carouselRef.current) {
             const { scrollLeft, scrollWidth, clientWidth } = carouselRef.current;
@@ -57,6 +50,13 @@ export const Carousel = ({ items, initialScroll = 0 }: CarouselProps) => {
             setCanScrollRight(scrollLeft < scrollWidth - clientWidth);
         }
     };
+
+    useEffect(() => {
+        if (carouselRef.current) {
+            carouselRef.current.scrollLeft = initialScroll;
+            checkScrollability();
+        }
+    }, [initialScroll]);
 
     const scrollLeft = () => {
         if (carouselRef.current) {
@@ -168,6 +168,15 @@ export const Card = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const { onCardClose, currentIndex } = useContext(CarouselContext);
 
+    const handleOpen = () => {
+        setOpen(true);
+    };
+
+    const handleClose = () => {
+        setOpen(false);
+        onCardClose(index);
+    };
+
     useEffect(() => {
         function onKeyDown(event: KeyboardEvent) {
             if (event.key === "Escape") {
@@ -183,18 +192,10 @@ export const Card = ({
 
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     useOutsideClick(containerRef, () => handleClose());
-
-    const handleOpen = () => {
-        setOpen(true);
-    };
-
-    const handleClose = () => {
-        setOpen(false);
-        onCardClose(index);
-    };
 
     return (
         <>

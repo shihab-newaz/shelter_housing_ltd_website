@@ -2,9 +2,9 @@ import emailjs from '@emailjs/browser';
 
 // EmailJS Configuration
 // Sign up at https://www.emailjs.com/ to get your credentials
-const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || '';
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || '';
-const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || '';
+const EMAILJS_SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID || '';
+const EMAILJS_TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID || '';
+const EMAILJS_PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY || '';
 
 export interface ContactFormData {
   name: string;
@@ -39,7 +39,7 @@ export const sendContactEmail = async (formData: ContactFormData): Promise<Email
     console.warn('EmailJS is not configured. Please set up environment variables.');
     
     // Return success in development for testing purposes
-    if (import.meta.env.DEV) {
+    if (process.env.NODE_ENV !== "production") {
       console.log('DEV MODE - Form data received:', formData);
       return {
         success: true,

@@ -1,1 +1,3 @@
-export {default as shelterAllahdadJolshiri} from './shelter-allahdad.webp';
+import shelterAllahdadJolshiriImage from "./shelter-allahdad.webp";
+
+export const shelterAllahdadJolshiri = shelterAllahdadJolshiriImage.src;
