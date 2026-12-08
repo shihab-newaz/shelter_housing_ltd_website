@@ -26,7 +26,7 @@ const DetailItem = ({
     value,
     className
 }: {
-    icon: any;
+    icon: React.ElementType;
     label: string;
     value?: string | number;
     className?: string;

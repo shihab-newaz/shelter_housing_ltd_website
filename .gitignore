@@ -24,3 +24,13 @@ dist-ssr
 *.sw?
 .env.*
 .env
+!.env.example
+
+# Next.js / OpenNext / Cloudflare
+.next
+next-env.d.ts
+.open-next
+.wrangler
+.dev.vars*
+!.dev.vars.example
+*.tsbuildinfo

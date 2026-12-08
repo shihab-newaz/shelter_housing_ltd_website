@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -7,8 +9,8 @@ import gsap from "gsap";
 gsap.registerPlugin(ScrollTrigger);
 
 // Cloudinary video URLs from environment
-const VIDEO_DESKTOP = import.meta.env.VITE_CLOUDINARY_VIDEO_DESKTOP;
-const VIDEO_MOBILE = import.meta.env.VITE_CLOUDINARY_VIDEO_MOBILE;
+const VIDEO_DESKTOP = process.env.NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP;
+const VIDEO_MOBILE = process.env.NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE;
 
 const Hero = () => {
   const [isVideoLoaded, setIsVideoLoaded] = useState(false);
