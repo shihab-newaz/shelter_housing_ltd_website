@@ -20,7 +20,7 @@ const FeaturedProjects = ({ projects }: { projects: Project[] }) => {
     category: project.location || "Dhaka",
     content: (
       <div className="bg-neutral-50 dark:bg-neutral-800 p-6 md:p-10 rounded-3xl">
-        <ProjectDetailsContent project={project} />
+        <ProjectDetailsContent project={project} showPageLink />
       </div>
     ),
   }));
