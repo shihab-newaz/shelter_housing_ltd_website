@@ -4,6 +4,7 @@ export enum ProjectStatus {
   UPCOMING = "upcoming",
 }
 
+/** Common elevator values. Stored as free text; the admin form offers these as suggestions. */
 export enum ElevatorType {
   NOT_AVAILABLE = "Not Available",
   AVAILABLE = "Available",
@@ -14,6 +15,7 @@ export enum ElevatorType {
   KOREAN = "Korean Lift"
 }
 
+/** Common parking values. Stored as free text; the admin form offers these as suggestions. */
 export enum ParkingAvailability {
   NOT_AVAILABLE = "Not Available",
   AVAILABLE = "Available",
@@ -21,14 +23,16 @@ export enum ParkingAvailability {
 }
 
 export interface ProjectDetails {
-  elevator?: ElevatorType;
-  parking?: ParkingAvailability;
+  elevator?: string;
+  parking?: string;
   floors?: string;
   fullAddress?: string;
 }
 
+/** A project as the public UI renders it (image and brochure are resolved URLs). */
 export interface Project {
   id: string;
+  slug?: string;
   title: string;
   location: string;
   status: ProjectStatus;
