@@ -8,6 +8,13 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "r2_buckets": [
+    {
+      // Project images and brochures, served through /media.
+      "binding": "MEDIA",
+      "bucket_name": "shelter-media"
+    }
+  ],
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
