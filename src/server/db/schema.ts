@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -65,3 +67,82 @@ export const projectImages = pgTable(
 export type ProjectRow = typeof projects.$inferSelect;
 export type NewProjectRow = typeof projects.$inferInsert;
 export type ProjectImageRow = typeof projectImages.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Auth.js (Drizzle adapter). Column keys must match what the adapter expects;
+// the SQL names are ours.
+// ---------------------------------------------------------------------------
+
+export const users = pgTable("users", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name"),
+  email: text("email").unique(),
+  emailVerified: timestamp("email_verified", { mode: "date", withTimezone: true }),
+  image: text("image"),
+});
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    // We store no provider tokens (see the Google provider's `account` option),
+    // but the adapter's table shape includes these columns.
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (table) => [primaryKey({ columns: [table.provider, table.providerAccountId] })],
+);
+
+export const sessions = pgTable("sessions", {
+  sessionToken: text("session_token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: timestamp("expires", { mode: "date", withTimezone: true }).notNull(),
+});
+
+export const verificationTokens = pgTable(
+  "verification_tokens",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull(),
+    expires: timestamp("expires", { mode: "date", withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.identifier, table.token] })],
+);
+
+// ---------------------------------------------------------------------------
+// Admin allowlist: who may sign in, and with which role.
+// ---------------------------------------------------------------------------
+
+export const ADMIN_ROLES = ["owner", "admin"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+export const adminRole = pgEnum("admin_role", ADMIN_ROLES);
+
+export const admins = pgTable(
+  "admins",
+  {
+    /** Always stored lowercase and trimmed. */
+    email: text("email").primaryKey(),
+    role: adminRole("role").notNull(),
+    /** Email of the Owner who added this entry; null for the bootstrap Owner. */
+    addedBy: text("added_by"),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("admins_email_lowercase", sql`${table.email} = lower(btrim(${table.email}))`)],
+);
+
+export type AdminRow = typeof admins.$inferSelect;
