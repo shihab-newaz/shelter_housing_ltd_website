@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { ROLE_LABELS } from "@/lib/admin-access";
 import type { AdminRole } from "@/server/db/schema";
+import { callApi } from "../api-client";
+import { selectClass } from "../styles";
 
 export interface TeamEntry {
   email: string;
@@ -17,24 +19,7 @@ export interface TeamEntry {
   name: string | null;
 }
 
-type ApiResult = { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
-
-async function callApi(path: string, init: RequestInit): Promise<ApiResult> {
-  try {
-    const response = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init.headers } });
-    if (response.ok) return { ok: true };
-    const body = (await response.json().catch(() => ({}))) as { error?: string; fieldErrors?: Record<string, string> };
-    if (response.status === 401) return { ok: false, error: "Your session has ended. Please sign in again." };
-    return { ok: false, error: body.error ?? "Something went wrong. Please try again.", fieldErrors: body.fieldErrors };
-  } catch {
-    return { ok: false, error: "Couldn't reach the server. Check your connection and try again." };
-  }
-}
-
 const memberPath = (email: string) => `/api/admin/admins/${encodeURIComponent(email)}`;
-
-const selectClass =
-  "h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 export function AddPersonForm() {
   const router = useRouter();

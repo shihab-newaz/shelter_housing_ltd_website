@@ -15,6 +15,8 @@ interface NavItem {
 // Sections are added here as they are built.
 const ITEMS: NavItem[] = [
   { href: "/admin", label: "Overview", role: "admin" },
+  { href: "/admin/projects", label: "Projects", role: "admin" },
+  { href: "/admin/activity", label: "Activity", role: "admin" },
   { href: "/admin/team", label: "Team", role: "owner" },
 ];
 
