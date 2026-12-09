@@ -8,6 +8,12 @@ export function mediaUrl(key: string): string {
   return `${base}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** True for URLs made by mediaUrl: files in R2 that the /media route can resize. */
+export function isMediaUrl(src: string): boolean {
+  const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL || "/media").replace(/\/+$/, "");
+  return src.startsWith(`${base}/`);
+}
+
 const CONTENT_TYPES: Record<string, string> = {
   avif: "image/avif",
   gif: "image/gif",

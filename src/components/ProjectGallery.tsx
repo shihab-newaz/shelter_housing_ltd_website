@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
+import { isMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
 export interface GalleryPhoto {
@@ -17,8 +19,15 @@ export default function ProjectGallery({ photos }: { photos: GalleryPhoto[] }) {
   return (
     <div className="space-y-3">
       <div className="relative aspect-[16/10] overflow-hidden rounded-3xl bg-neutral-200 shadow-card">
-        {/* eslint-disable-next-line @next/next/no-img-element -- served from R2 via /media; optimisation comes with Cloudflare Images */}
-        <img src={current.src} alt={current.alt} className="absolute inset-0 h-full w-full object-cover" />
+        <Image
+          src={current.src}
+          alt={current.alt}
+          fill
+          priority
+          sizes="(min-width: 1152px) 1152px, 100vw"
+          unoptimized={!isMediaUrl(current.src)}
+          className="object-cover"
+        />
       </div>
 
       {photos.length > 1 && (
@@ -35,8 +44,7 @@ export default function ProjectGallery({ photos }: { photos: GalleryPhoto[] }) {
                 index === selected ? "border-gold" : "border-transparent opacity-70 hover:opacity-100",
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.src} alt="" className="h-full w-full object-cover" />
+              <Image src={photo.src} alt="" fill sizes="112px" unoptimized={!isMediaUrl(photo.src)} className="object-cover" />
             </button>
           ))}
         </div>

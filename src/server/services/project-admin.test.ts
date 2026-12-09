@@ -5,6 +5,7 @@ import type { Database } from "@/server/db";
 import { auditLog, projectImages, projects } from "@/server/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { createTestDb } from "@/server/testing/db";
+import { FakeStorage } from "@/server/testing/storage";
 import { listAudit } from "./audit";
 import {
   createProject,
@@ -36,11 +37,15 @@ const form = {
 let db: Database;
 let revalidate: ReturnType<typeof vi.fn<(tags: string[]) => void>>;
 let deps: ProjectAdminDeps;
+let storage: FakeStorage;
+let log: ReturnType<typeof vi.fn<(message: string, error: unknown) => void>>;
 
 beforeEach(async () => {
   db = await createTestDb();
   revalidate = vi.fn<(tags: string[]) => void>();
-  deps = { db, revalidate };
+  storage = new FakeStorage();
+  log = vi.fn<(message: string, error: unknown) => void>();
+  deps = { db, revalidate, storage, log };
 });
 
 const audit = () => db.select().from(auditLog).orderBy(auditLog.at);
@@ -240,6 +245,30 @@ describe("deleteProject", () => {
     expect(await db.select().from(projectImages)).toEqual([]);
     expect((await audit()).at(-1)).toMatchObject({ action: "delete", entityId: id, entityLabel: "Shelter Lake View" });
     expect(revalidate).toHaveBeenCalledWith(["projects", "project:shelter-lake-view"]);
+  });
+
+  it("then deletes its photos and brochure from storage", async () => {
+    const { id } = await createProject(deps, rahim, form);
+    await db.update(projects).set({ brochureKey: "projects/x/b.pdf" }).where(eq(projects.id, id));
+    await db.insert(projectImages).values([
+      { projectId: id, key: "projects/x/a.webp", isCover: true },
+      { projectId: id, key: "projects/x/c.jpg", sortOrder: 1 },
+    ]);
+
+    await deleteProject(deps, rahim, id);
+
+    expect(storage.deleted.sort()).toEqual(["projects/x/a.webp", "projects/x/b.pdf", "projects/x/c.jpg"]);
+  });
+
+  it("stays deleted when the storage delete fails", async () => {
+    const { id } = await createProject(deps, rahim, form);
+    await db.insert(projectImages).values({ projectId: id, key: "projects/x/a.webp", isCover: true });
+    storage.failDeletes = true;
+
+    await deleteProject(deps, rahim, id);
+
+    expect(await listAllProjects(deps, rahim)).toEqual([]);
+    expect(log).toHaveBeenCalledOnce();
   });
 });
 

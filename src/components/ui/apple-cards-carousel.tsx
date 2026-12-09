@@ -12,6 +12,8 @@ import {
     IconX,
     IconMaximize,
 } from "@tabler/icons-react";
+import Image from "next/image";
+import { isMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { useOutsideClick } from "@/hooks/use-outside-click";
@@ -280,30 +282,18 @@ export const Card = ({
     );
 };
 
-export const BlurImage = ({
-    height,
-    width,
-    src,
-    className,
-    alt,
-    ...rest
-}: React.ImgHTMLAttributes<HTMLImageElement>) => {
+/** A card photo that fills its (positioned) parent, unblurring once loaded. */
+export const BlurImage = ({ src, className, alt }: { src: string; className?: string; alt?: string }) => {
     const [isLoading, setLoading] = useState(true);
     return (
-        <img
-            className={cn(
-                "h-full w-full transition duration-300",
-                isLoading ? "blur-sm" : "blur-0",
-                className,
-            )}
+        <Image
+            className={cn("transition duration-300", isLoading ? "blur-sm" : "blur-0", className)}
             onLoad={() => setLoading(false)}
             src={src}
-            width={width}
-            height={height}
-            loading="lazy"
-            decoding="async"
             alt={alt ? alt : "Background of a beautiful view"}
-            {...rest}
+            fill
+            sizes="(min-width: 768px) 384px, 90vw"
+            unoptimized={!isMediaUrl(src)}
         />
     );
 };
