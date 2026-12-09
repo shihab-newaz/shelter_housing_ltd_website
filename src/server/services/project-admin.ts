@@ -7,12 +7,17 @@ import type { Database } from "@/server/db";
 import { atomic, isUniqueViolation } from "@/server/db/atomic";
 import { projectImages, projects, type ProjectRow, type ProjectStatusValue } from "@/server/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
+import { deleteQuietly, type ErrorLogger, type MediaStorage } from "@/server/storage";
 import { auditInsert } from "./audit";
 
 export interface ProjectAdminDeps {
   db: Database;
   /** Expires public cache tags (revalidateTag in the app, a spy in tests). */
   revalidate(tags: string[]): void | Promise<void>;
+  /** Project photos and brochures (R2). */
+  storage: MediaStorage;
+  /** For failures that must not fail the request, such as a storage delete. */
+  log: ErrorLogger;
 }
 
 export interface AdminProjectSummary {
@@ -239,16 +244,23 @@ export async function reorderProjects(deps: ProjectAdminDeps, actor: Actor | nul
   await deps.revalidate([projectTags.all]);
 }
 
-/** Deletes a project and its image rows. Files in R2 are left for #10's cleanup. */
+/** Deletes a project and its image rows, then (best effort) its photos and brochure in R2. */
 export async function deleteProject(deps: ProjectAdminDeps, actor: Actor | null, id: string): Promise<void> {
   const who = requireActor(actor);
   const existing = await load(deps.db, id);
+  const images = await deps.db.select({ key: projectImages.key }).from(projectImages).where(eq(projectImages.projectId, id));
 
   await atomic(deps.db, (q) => [
     q.delete(projects).where(eq(projects.id, id)),
     auditInsert(q, who, { action: "delete", entityType: "project", entityId: id, entityLabel: existing.title }),
   ]);
+  await deleteQuietly(deps.storage, [...images.map((image) => image.key), existing.brochureKey], deps.log);
   if (existing.published) await deps.revalidate([projectTags.all, projectTags.one(existing.slug)]);
+}
+
+/** A project by id; NotFound for unknown or malformed ids. */
+export async function loadProject(db: Database, id: string): Promise<ProjectRow> {
+  return load(db, id);
 }
 
 async function load(db: Database, id: string): Promise<ProjectRow> {

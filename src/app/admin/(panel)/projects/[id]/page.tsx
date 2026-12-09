@@ -6,8 +6,10 @@ import { projectAdminDeps } from "@/server/app-deps";
 import { requireAdmin } from "@/server/auth/session";
 import { NotFoundError } from "@/server/errors";
 import { getProjectForEdit } from "@/server/services/project-admin";
+import { listProjectImages } from "@/server/services/project-media";
 import { ProjectForm } from "../project-form";
 import { ProjectActions } from "./project-actions";
+import { ProjectBrochure, ProjectPhotos } from "./project-media";
 
 export const metadata: Metadata = { title: "Edit project" };
 
@@ -18,6 +20,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
     if (error instanceof NotFoundError) notFound();
     throw error;
   });
+  const images = await listProjectImages(projectAdminDeps(), session, id);
 
   return (
     <div className="space-y-6">
@@ -57,6 +60,9 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
           flatSizes: project.flatSizes,
         }}
       />
+
+      <ProjectPhotos projectId={project.id} images={images} />
+      <ProjectBrochure projectId={project.id} brochureKey={project.brochureKey} />
     </div>
   );
 }
