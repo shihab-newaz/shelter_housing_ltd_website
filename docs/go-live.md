@@ -55,13 +55,23 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
   npx wrangler secret put TURNSTILE_SECRET_KEY # the production Turnstile secret
   ```
 
-- [ ] **Dev:** prepare the build environment.
-  - **The OpenNext build copies variables from `.env` into the Worker's code**, so deploy from a checkout whose `.env` holds only the public build-time values:
-    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: the production site key;
-    - `NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE` and `NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP`;
-    - optionally `NEXT_PUBLIC_MEDIA_BASE_URL`.
-  - Without this, a local `DATABASE_URL` or `AUTH_SECRET` would be built into the deployed script.
+- [ ] **Dev:** connect the repo to **Workers Builds**, so Cloudflare builds and deploys every push to the `production` branch.
+  - Go to the Worker's **Settings → Build**:
+
+    | Setting | Value |
+    | --- | --- |
+    | Git repository | `shihab-newaz/shelter_housing_ltd_website` |
+    | Production branch | `production` |
+    | Build command | `npx opennextjs-cloudflare build` |
+    | Deploy command | `npx opennextjs-cloudflare deploy` (it also fills the page cache; plain `wrangler deploy` doesn't) |
+    | Root directory | `/` |
+    | API token | a token that is still valid ("Create new token" if it says unavailable) |
+    | Build variables | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the production site key), `NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE`, `NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP`, optionally `NEXT_PUBLIC_MEDIA_BASE_URL` |
+
+  - `NEXT_PUBLIC_*` values are built into the page code, so changing one needs a new build.
   - Turnstile's test keys must not reach production: they accept everyone.
+  - **"Retry build" rebuilds the same commit.** To build new code, push to `production`.
+  - Deploying by hand with `npm run deploy` also works, but the OpenNext build copies variables from `.env` into the Worker's code. So deploy only from a checkout whose `.env` holds just the public values above, or a local `DATABASE_URL` or `AUTH_SECRET` would be built into the deployed script.
 
 ## 3. Database and content
 
@@ -76,7 +86,7 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
 
 ## 4. Deploy and domain
 
-- [ ] **Dev:** run `npm run deploy`.
+- [ ] **Dev:** deploy by pushing to `production`: `git push origin main:production` once the admin panel is merged into `main`. Then watch the build under the Worker's **Deployments**.
 - [ ] **Dev:** run the smoke tests against the deployment's `*.workers.dev` URL **before** the domain points at it:
 
   ```sh
