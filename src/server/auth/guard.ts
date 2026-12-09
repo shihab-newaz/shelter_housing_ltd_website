@@ -1,4 +1,7 @@
 import type { AdminRole } from "@/server/db/schema";
+import { ServiceError } from "@/server/errors";
+
+export { ForbiddenError } from "@/server/errors";
 
 /** A signed-in user who is on the allowlist. */
 export interface AdminSession {
@@ -10,14 +13,6 @@ export interface AdminSession {
 }
 
 export type SessionLoader = () => Promise<AdminSession | null>;
-
-/** Thrown by services when the signed-in admin's role does not allow an action. */
-export class ForbiddenError extends Error {
-  constructor(message = "You do not have permission to do that.") {
-    super(message);
-    this.name = "ForbiddenError";
-  }
-}
 
 /** Owners can do everything Admins can. */
 export function hasRole(session: Pick<AdminSession, "role">, required: AdminRole): boolean {
@@ -41,7 +36,8 @@ type RouteContext<P> = { params: Promise<P> };
 
 /**
  * Wraps an `/api/admin/*` route handler: 401 without an admin session,
- * 403 for the wrong role or when the handler throws ForbiddenError.
+ * 403 for the wrong role. A ServiceError thrown by the handler becomes its
+ * status (403 forbidden, 404, 409 conflict, 400 with field errors).
  */
 export function withAdmin<P = Record<string, never>>(
   loadSession: SessionLoader,
@@ -59,8 +55,11 @@ export function withAdmin<P = Record<string, never>>(
     try {
       return await handler(request, { params: context.params, session: result.session });
     } catch (error) {
-      if (error instanceof ForbiddenError) {
-        return Response.json({ error: error.message }, { status: 403 });
+      if (error instanceof ServiceError) {
+        return Response.json(
+          error.fieldErrors ? { error: error.message, fieldErrors: error.fieldErrors } : { error: error.message },
+          { status: error.status },
+        );
       }
       throw error;
     }
