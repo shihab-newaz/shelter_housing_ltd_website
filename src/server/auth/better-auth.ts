@@ -18,7 +18,13 @@ export const NOT_ALLOWED = "not_allowed";
  * gets the production origin.
  */
 export const SITE_BASE_URL = {
-  allowedHosts: ["www.shelterhousinglimited.com", "localhost:*", "127.0.0.1:*"],
+  allowedHosts: [
+    "www.shelterhousinglimited.com",
+    // The Worker's own address: lets admins sign in before (and besides) the custom domain.
+    "shelter-housing-ltd-website.shihab-newaz-5633.workers.dev",
+    "localhost:*",
+    "127.0.0.1:*",
+  ],
   fallback: "https://www.shelterhousinglimited.com",
 } satisfies BetterAuthOptions["baseURL"];
 
