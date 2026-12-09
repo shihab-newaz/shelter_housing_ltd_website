@@ -17,7 +17,8 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "test:smoke": "playwright test"
   },
   "dependencies": {
     "@neon/config": "^1.14.18",
@@ -47,6 +48,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.16.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
