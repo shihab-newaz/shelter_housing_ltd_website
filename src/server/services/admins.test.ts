@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { admins } from "@/server/db/schema";
+import { admins, users } from "@/server/db/schema";
 import { createTestDb } from "@/server/testing/db";
-import { checkAllowed, getRole } from "./admins";
+import { checkAllowed, checkSessionUser, checkSignIn, getRole } from "./admins";
 
 let db: Database;
 
@@ -88,5 +88,67 @@ describe("getRole", () => {
   it("returns null for anyone else", async () => {
     expect(await getRole({ db }, "stranger@example.com")).toBeNull();
     expect(await getRole({ db }, undefined)).toBeNull();
+  });
+});
+
+describe("checkSignIn", () => {
+  it("allows a verified, allowlisted Google email", async () => {
+    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+
+    expect(await checkSignIn({ db }, { email: "Rahim@example.com", emailVerified: true })).toEqual({
+      allowed: true,
+      role: "admin",
+    });
+  });
+
+  it("refuses an email Google hasn't verified, even on the allowlist", async () => {
+    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+
+    expect(await checkSignIn({ db }, { email: "rahim@example.com", emailVerified: false })).toEqual({ allowed: false });
+    expect(await checkSignIn({ db }, { email: "rahim@example.com", emailVerified: undefined })).toEqual({ allowed: false });
+  });
+
+  it("does not bootstrap the configured Owner from an unverified email", async () => {
+    const decision = await checkSignIn(
+      { db, bootstrapOwnerEmail: "owner@example.com" },
+      { email: "owner@example.com", emailVerified: false },
+    );
+
+    expect(decision).toEqual({ allowed: false });
+    expect(await db.select().from(admins)).toEqual([]);
+  });
+
+  it("bootstraps the configured Owner from a verified email", async () => {
+    expect(
+      await checkSignIn({ db, bootstrapOwnerEmail: "owner@example.com" }, { email: "owner@example.com", emailVerified: true }),
+    ).toEqual({ allowed: true, role: "owner" });
+  });
+});
+
+describe("checkSessionUser", () => {
+  async function addUser(id: string, email: string, emailVerified = true) {
+    await db.insert(users).values({ id, email, name: id, emailVerified });
+  }
+
+  it("allows a stored user who is still on the allowlist", async () => {
+    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+    await addUser("u-rahim", "rahim@example.com");
+
+    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: true, role: "admin" });
+  });
+
+  it("refuses a stored user who was removed from the allowlist", async () => {
+    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
+    await addUser("u-rahim", "rahim@example.com");
+
+    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: false });
+  });
+
+  it("refuses an unverified email and an unknown user", async () => {
+    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+    await addUser("u-rahim", "rahim@example.com", false);
+
+    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: false });
+    expect(await checkSessionUser({ db }, "u-ghost")).toEqual({ allowed: false });
   });
 });

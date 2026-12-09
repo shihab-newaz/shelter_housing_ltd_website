@@ -20,7 +20,9 @@ beforeEach(async () => {
 
 async function signIn(email: string, id: string) {
   await db.insert(users).values({ id, email, name: `User ${id}` });
-  await db.insert(sessions).values({ sessionToken: `token-${id}`, userId: id, expires: new Date(Date.now() + 86_400_000) });
+  await db
+    .insert(sessions)
+    .values({ id: `s-${id}`, token: `token-${id}`, userId: id, expiresAt: new Date(Date.now() + 86_400_000) });
 }
 
 describe("listAdmins", () => {

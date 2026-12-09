@@ -23,7 +23,7 @@ This is the official website for Shelter Housing Ltd., featuring:
 - **Neon Postgres** with **Drizzle ORM** (migrations in `drizzle/`)
 - **Cloudflare R2** for project images and brochures, served through `/media`
 - **Cloudflare Email Service** for inquiry notifications and **Turnstile** against spam (`POST /api/inquiries`)
-- **Auth.js** (Google, allowlist) for the admin panel at `/admin`
+- **Better Auth** (Google, allowlist, database sessions) for the admin panel at `/admin`
 - **Vitest** for tests
 
 Architecture decisions are recorded in [`docs/adr/`](docs/adr/).
@@ -66,7 +66,7 @@ See `.env.example`. `NEXT_PUBLIC_*` variables are **inlined at build time**: the
 | --- | --- |
 | `NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE`, `NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP` | Hero background video URLs |
 | `DATABASE_URL` | Neon connection string (pooled) |
-| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Admin sign-in (Auth.js + Google OAuth) |
+| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Admin sign-in (Better Auth + Google OAuth). See [Admin sign-in](#admin-sign-in) |
 | `OWNER_EMAIL` | The first Owner, used only while the allowlist has no Owner |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Contact-form spam check. Use Cloudflare's test keys locally (see `.env.example`) |
 | `NEXT_PUBLIC_MEDIA_BASE_URL` | Optional. Base URL for R2 media; defaults to the `/media` route |
@@ -77,6 +77,21 @@ See `.env.example`. `NEXT_PUBLIC_*` variables are **inlined at build time**: the
 npm run db:migrate   # create tables in Neon
 npm run db:seed      # projects -> Neon, images -> local R2 (wrangler dev reads .wrangler/state)
 ```
+
+### Admin sign-in
+
+Admins sign in at `/admin` with Google, through [Better Auth](https://www.better-auth.com) (ADR 0004). Only emails on the allowlist (managed by Owners at `/admin/team`) get in. `OWNER_EMAIL` becomes the first Owner the first time they sign in, as long as the allowlist has no Owner.
+
+1. Generate `AUTH_SECRET` with `openssl rand -base64 32`.
+2. In the Google Cloud console (APIs & Services > Credentials), create an **OAuth client ID** of type *Web application* and copy its ID and secret into `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
+3. Add these **Authorized redirect URIs** to the client:
+   - `https://www.shelterhousinglimited.com/api/auth/callback/google` (production)
+   - `http://localhost:3000/api/auth/callback/google` (`npm run dev`)
+   - `http://localhost:8787/api/auth/callback/google` (`npm run preview`)
+
+There is no base-URL variable to set: the redirect URI is built from the request's host when it is `www.shelterhousinglimited.com` or `localhost`/`127.0.0.1` on any port (`https` for the site, `http` for local hosts). Any other host uses the production URL. To serve the admin from another domain, add it to `SITE_BASE_URL` in `src/server/auth/better-auth.ts` and register its redirect URI.
+
+Sessions are stored in the `sessions` table and checked on every request, so removing someone from the allowlist signs them out immediately. Google's access and refresh tokens are never stored.
 
 ### Contact-form email
 

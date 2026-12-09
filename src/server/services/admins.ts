@@ -32,8 +32,8 @@ export async function getRole({ db }: Pick<AdminsDeps, "db">, email: string | nu
 }
 
 /**
- * Decides whether a Google account may sign in. Used by the Auth.js
- * `signIn` callback.
+ * Decides whether an email is on the allowlist (or is the bootstrap Owner,
+ * who is added as the first Owner here).
  */
 export async function checkAllowed(deps: AdminsDeps, email: string | null | undefined): Promise<AccessDecision> {
   if (!email?.trim()) return { allowed: false };
@@ -50,6 +50,37 @@ export async function checkAllowed(deps: AdminsDeps, email: string | null | unde
 
   await deps.db.insert(admins).values({ email: normalized, role: "owner", addedBy: null }).onConflictDoNothing();
   return { allowed: true, role: "owner" };
+}
+
+/** Who Google says is signing in. */
+export interface SignInIdentity {
+  email: string | null | undefined;
+  /** Google's `email_verified` claim. */
+  emailVerified: boolean | null | undefined;
+}
+
+/**
+ * Decides whether a Google sign-in may go ahead: Google must have verified the
+ * email, and it must be on the allowlist. Checked before a user record is
+ * created, so strangers' profiles are never stored, and on every later sign-in.
+ */
+export async function checkSignIn(deps: AdminsDeps, identity: SignInIdentity): Promise<AccessDecision> {
+  if (identity.emailVerified !== true) return { allowed: false };
+  return checkAllowed(deps, identity.email);
+}
+
+/**
+ * Decides whether a session may be created for a stored user: they must still
+ * be on the allowlist. The last check before anyone gets a session cookie.
+ */
+export async function checkSessionUser(deps: AdminsDeps, userId: string): Promise<AccessDecision> {
+  const [user] = await deps.db
+    .select({ email: users.email, emailVerified: users.emailVerified })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!user) return { allowed: false };
+  return checkSignIn(deps, user);
 }
 
 // ---------------------------------------------------------------------------

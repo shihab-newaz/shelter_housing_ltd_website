@@ -20,7 +20,7 @@ Use **Neon Postgres** through its HTTP/serverless driver (`@neondatabase/serverl
 
 ## Consequences
 
-- It is real Postgres with a typed schema, and the same schema serves the public site, the admin panel and Auth.js (Drizzle adapter).
+- It is real Postgres with a typed schema, and the same schema serves the public site, the admin panel and the admin sign-in (Better Auth's Drizzle adapter, see ADR 4).
 - The HTTP driver avoids running out of connections on serverless functions and works inside Workers.
 - Neon scales to zero when idle, which adds a cold-start delay on the first query, but it never pauses the project. Cached public pages hide the delay.
 - Database branching gives each preview deployment or developer its own isolated copy.
