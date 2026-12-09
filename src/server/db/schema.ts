@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { INQUIRY_STATUSES_LIST, type InquiryStatusValue } from "@/lib/inquiry-status";
 import { PROJECT_STATUSES, type ProjectStatusValue } from "@/lib/project-status";
 
 export { PROJECT_STATUSES, type ProjectStatusValue };
@@ -188,8 +189,8 @@ export type AdminRow = typeof admins.$inferSelect;
 // Contact-form inquiries (ADR 0005).
 // ---------------------------------------------------------------------------
 
-export const INQUIRY_STATUSES = ["new", "contacted", "closed"] as const;
-export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+export const INQUIRY_STATUSES = INQUIRY_STATUSES_LIST;
+export type InquiryStatus = InquiryStatusValue;
 
 export const inquiryStatus = pgEnum("inquiry_status", INQUIRY_STATUSES);
 
