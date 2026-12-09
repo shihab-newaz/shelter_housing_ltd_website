@@ -25,8 +25,7 @@
       // OpenNext tag cache: when each cache tag was last revalidated.
       "binding": "NEXT_TAG_CACHE_D1",
       "database_name": "shelter-next-tag-cache",
-      // Replace with the id from `npx wrangler d1 create shelter-next-tag-cache`.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "98810433-d61a-4b82-ac7c-5ec1e988f175"
     }
   ],
   "services": [
