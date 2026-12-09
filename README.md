@@ -54,6 +54,7 @@ The app runs at `http://localhost:3000`.
 - `npm run lint` - ESLint
 - `npm run typecheck` - TypeScript
 - `npm test` - Vitest (service tests run against in-memory Postgres via PGlite)
+- `npm run test:smoke` - Playwright smoke tests against a running site (default `http://localhost:8787`; set `SMOKE_BASE_URL` for a deployment). Run `npx playwright install chromium` once first. The contact test submits a real inquiry, so use Turnstile test keys and never point it at production.
 - `npm run db:generate` - Generate a migration from `src/server/db/schema.ts`
 - `npm run db:migrate` - Apply migrations to `DATABASE_URL`
 - `npm run db:seed` - Copy the original hardcoded projects into the database and their files into **local** R2 (add `-- --remote` for the real bucket)
@@ -125,6 +126,8 @@ npm run deploy
 ```
 
 Worker settings live in `wrangler.jsonc`; OpenNext settings in `open-next.config.ts`.
+
+For the first production deploy (DNS, email, Google sign-in, Turnstile, secrets, seed, domain), follow [docs/go-live.md](docs/go-live.md).
 
 ## License
 
