@@ -21,6 +21,8 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
+    "@neon/config": "^1.14.18",
+    "@neon/env": "^2.1.21",
     "@neondatabase/serverless": "^1.2.2",
     "@opennextjs/cloudflare": "^1.20.20",
     "@radix-ui/react-slot": "^1.2.4",

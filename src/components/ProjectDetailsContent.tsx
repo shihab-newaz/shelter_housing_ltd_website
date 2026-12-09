@@ -1,3 +1,5 @@
+"use client";
+
 import {
     MapPin,
     Ruler,
@@ -8,6 +10,7 @@ import {
     ArrowUpDown,
     Layers,
     Download,
+    ArrowRight,
 } from "lucide-react";
 import { Project, ProjectStatus } from "@/types/project";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +48,16 @@ const DetailItem = ({
     );
 };
 
-export default function ProjectDetailsContent({ project, className }: { project: Project; className?: string }) {
+export default function ProjectDetailsContent({
+    project,
+    className,
+    showPageLink = false,
+}: {
+    project: Project;
+    className?: string;
+    /** Link to the project's own page (used in the home page carousel). */
+    showPageLink?: boolean;
+}) {
     if (!project) return null;
 
     return (
@@ -113,6 +125,18 @@ export default function ProjectDetailsContent({ project, className }: { project:
                     <p className="text-center sm:text-left text-sm text-muted-foreground mt-3 ml-1">
                         Get detailed floor plans and pricing information.
                     </p>
+                </div>
+            )}
+
+            {showPageLink && project.slug && (
+                <div className="pt-4 border-t border-border">
+                    <a
+                        href={`/projects/${project.slug}`}
+                        className="inline-flex items-center gap-2 font-semibold text-primary hover:text-gold transition-colors"
+                    >
+                        View full project page
+                        <ArrowRight className="h-4 w-4" />
+                    </a>
                 </div>
             )}
         </div>

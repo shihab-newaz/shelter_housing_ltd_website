@@ -13,6 +13,19 @@
       // Project images and brochures, served through /media.
       "binding": "MEDIA",
       "bucket_name": "shelter-media"
+    },
+    {
+      // OpenNext incremental cache: rendered pages and cached data.
+      "binding": "NEXT_INC_CACHE_R2_BUCKET",
+      "bucket_name": "shelter-next-cache"
+    }
+  ],
+  "d1_databases": [
+    {
+      // OpenNext tag cache: when each cache tag was last revalidated.
+      "binding": "NEXT_TAG_CACHE_D1",
+      "database_name": "shelter-next-tag-cache",
+      "database_id": "98810433-d61a-4b82-ac7c-5ec1e988f175"
     }
   ],
   "services": [
