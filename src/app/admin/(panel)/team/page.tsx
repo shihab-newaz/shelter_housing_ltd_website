@@ -15,8 +15,8 @@ export default async function TeamPage() {
       <div>
         <h1 className="font-display text-3xl font-semibold">Team</h1>
         <p className="mt-1 text-muted-foreground">
-          People on this list can sign in with their Google account. Admins manage content and inquiries; Owners can also
-          manage this list and delete inquiries.
+          People on this list sign in with their email and password. Admins manage content and inquiries; Owners can also
+          manage this list, set passwords and delete inquiries.
         </p>
       </div>
 

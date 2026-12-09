@@ -1,208 +1,150 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/server/db";
-import { accounts, admins, sessions, users } from "@/server/db/schema";
-import { changeRole, removeAdmin } from "@/server/services/admins";
+import { sessions } from "@/server/db/schema";
+import { addAdmin, changeRole, createFirstOwner, removeAdmin, setPassword } from "@/server/services/admins";
 import { createTestDb } from "@/server/testing/db";
 import { createAuth, loadAdminSession, NOT_ALLOWED, type Auth } from "./better-auth";
 
-/**
- * The real Better Auth sign-in flow against PGlite. Only Google's token
- * endpoint is faked: it returns an ID token with the profile under test.
- */
+/** The real Better Auth email and password flow against PGlite (with pgcrypto). */
 
 const BASE = "http://localhost:3000";
-
-interface GoogleProfile {
-  sub: string;
-  email: string;
-  email_verified: boolean;
-  name?: string;
-}
+const PASSWORD = "correct horse battery";
+const owner = { email: "owner@example.com", role: "owner" as const };
 
 let db: Database;
-let googleProfile: GoogleProfile;
-
-function base64url(value: object): string {
-  return Buffer.from(JSON.stringify(value)).toString("base64url");
-}
 
 beforeEach(async () => {
   db = await createTestDb();
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-    const url = String(input instanceof Request ? input.url : input);
-    if (!url.startsWith("https://oauth2.googleapis.com/token")) throw new Error(`Unexpected fetch: ${url}`);
-    const claims = { iss: "https://accounts.google.com", aud: "client-id", name: "Test Person", ...googleProfile };
-    return Response.json({
-      access_token: "google-access-token",
-      refresh_token: "google-refresh-token",
-      id_token: `${base64url({ alg: "RS256", typ: "JWT" })}.${base64url(claims)}.signature`,
-      expires_in: 3600,
-      token_type: "Bearer",
-      scope: "openid email profile",
-    });
-  });
+  await createFirstOwner({ db }, { name: "Owner", email: "owner@example.com", password: PASSWORD });
+  await addAdmin({ db }, owner, { name: "Rahim", email: "rahim@example.com", role: "admin", password: PASSWORD });
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-function makeAuth(ownerEmail?: string): Auth {
+function makeAuth(options: { rateLimit?: boolean } = {}): Auth {
   return createAuth({
     db,
     secret: "test-secret-0123456789-abcdefghijklmnopqrstuvwxyz",
-    google: { clientId: "client-id", clientSecret: "client-secret" },
-    ownerEmail,
     baseURL: BASE,
+    rateLimit: options.rateLimit ?? false,
   });
 }
 
-/** Starts a Google sign-in and completes Google's redirect back to us. */
-async function signInWithGoogle(auth: Auth, profile: GoogleProfile) {
-  googleProfile = profile;
-  const start = await auth.handler(
-    new Request(`${BASE}/api/auth/sign-in/social`, {
+function post(auth: Auth, path: string, body: object, headers: Record<string, string> = {}) {
+  return auth.handler(
+    new Request(`${BASE}/api/auth${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: BASE },
-      body: JSON.stringify({ provider: "google", callbackURL: "/admin", errorCallbackURL: "/admin/sign-in" }),
+      headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "203.0.113.7", ...headers },
+      body: JSON.stringify(body),
     }),
   );
-  const { url } = (await start.json()) as { url: string };
-  const googleURL = new URL(url);
-  const stateCookies = start.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
+}
 
-  const callback = await auth.handler(
-    new Request(`${BASE}/api/auth/callback/google?code=auth-code&state=${googleURL.searchParams.get("state")}`, {
-      headers: { cookie: stateCookies },
-    }),
-  );
-  const sessionCookie = callback.headers
+async function signIn(auth: Auth, email: string, password: string) {
+  const response = await post(auth, "/sign-in/email", { email, password });
+  const sessionCookie = response.headers
     .getSetCookie()
     .map((cookie) => cookie.split(";")[0])
     .find((cookie) => cookie.startsWith("better-auth.session_token="));
-  return { googleURL, location: callback.headers.get("location"), sessionCookie };
+  const body = (await response.json().catch(() => null)) as { code?: string } | null;
+  return { status: response.status, code: body?.code, sessionCookie };
 }
 
 function sessionFor(auth: Auth, cookie: string) {
   return loadAdminSession({ auth, db }, new Headers({ cookie }));
 }
 
-describe("Google sign-in", () => {
-  it("sends people to Google with our callback URL", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-
-    const { googleURL } = await signInWithGoogle(makeAuth(), {
-      sub: "g-rahim",
-      email: "rahim@example.com",
-      email_verified: true,
-    });
-
-    expect(googleURL.origin).toBe("https://accounts.google.com");
-    expect(googleURL.searchParams.get("redirect_uri")).toBe(`${BASE}/api/auth/callback/google`);
-    expect(googleURL.searchParams.get("prompt")).toBe("select_account");
-  });
-
-  it("signs in an allowlisted Admin, without storing Google's tokens", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+describe("Password sign-in", () => {
+  it("signs in an Admin with the right password, ignoring email case", async () => {
     const auth = makeAuth();
+    const result = await signIn(auth, "Rahim@Example.com", PASSWORD);
 
-    const result = await signInWithGoogle(auth, { sub: "g-rahim", email: "Rahim@Example.com", email_verified: true });
-
-    expect(result.location).toBe("/admin");
-    expect(result.sessionCookie).toBeDefined();
-    expect(await sessionFor(auth, result.sessionCookie)).toMatchObject({
-      email: "rahim@example.com",
-      name: "Test Person",
-      role: "admin",
-    });
-    const [account] = await db.select().from(accounts);
-    expect(account).toMatchObject({
-      providerId: "google",
-      accountId: "g-rahim",
-      accessToken: null,
-      refreshToken: null,
-      idToken: null,
-      accessTokenExpiresAt: null,
-      refreshTokenExpiresAt: null,
-    });
+    expect(result.status).toBe(200);
+    expect(await sessionFor(auth, result.sessionCookie)).toMatchObject({ email: "rahim@example.com", name: "Rahim", role: "admin" });
   });
 
-  it("refuses a stranger and stores nothing about them", async () => {
-    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
+  it("refuses a wrong password and an unknown email the same way", async () => {
+    const auth = makeAuth();
+    const wrong = await signIn(auth, "rahim@example.com", "not the password");
+    const unknown = await signIn(auth, "stranger@example.com", PASSWORD);
 
-    const result = await signInWithGoogle(makeAuth(), {
-      sub: "g-stranger",
-      email: "stranger@example.com",
-      email_verified: true,
-    });
-
-    const location = new URL(result.location, BASE);
-    expect(location.pathname).toBe("/admin/sign-in");
-    expect(location.searchParams.get("error")).toBe(NOT_ALLOWED);
-    expect(result.sessionCookie).toBeUndefined();
-    expect(await db.select().from(users)).toEqual([]);
-    expect(await db.select().from(accounts)).toEqual([]);
+    expect([wrong.status, unknown.status]).toEqual([401, 401]);
+    expect(wrong.code).toBe(unknown.code);
+    expect(wrong.sessionCookie).toBeUndefined();
     expect(await db.select().from(sessions)).toEqual([]);
   });
 
-  it("refuses an allowlisted email that Google hasn't verified", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+  it("refuses someone whose user exists but who is no longer on the allowlist", async () => {
+    const { admins } = await import("@/server/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await db.delete(admins).where(eq(admins.email, "rahim@example.com"));
 
-    const result = await signInWithGoogle(makeAuth(), {
-      sub: "g-rahim",
-      email: "rahim@example.com",
-      email_verified: false,
-    });
+    const result = await signIn(makeAuth(), "rahim@example.com", PASSWORD);
 
-    expect(new URL(result.location, BASE).searchParams.get("error")).toBe(NOT_ALLOWED);
-    expect(await db.select().from(users)).toEqual([]);
+    expect(result.status).toBe(403);
+    expect(result.code).toBe(NOT_ALLOWED);
+    expect(await db.select().from(sessions)).toEqual([]);
   });
 
-  it("makes the configured Owner the first Owner", async () => {
-    const auth = makeAuth("owner@example.com");
+  it("does not allow signing up", async () => {
+    const response = await post(makeAuth(), "/sign-up/email", { name: "Me", email: "me@example.com", password: PASSWORD });
+    expect(response.ok).toBe(false);
+  });
 
-    const result = await signInWithGoogle(auth, { sub: "g-owner", email: "owner@example.com", email_verified: true });
+  it("slows down password guessing from one address", async () => {
+    const auth = makeAuth({ rateLimit: true });
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 11; attempt++) {
+      statuses.push((await signIn(auth, "rahim@example.com", `guess number ${attempt}`)).status);
+    }
 
-    expect(await sessionFor(auth, result.sessionCookie)).toMatchObject({ email: "owner@example.com", role: "owner" });
+    expect(statuses.slice(0, 10).every((status) => status === 401)).toBe(true);
+    expect(statuses[10]).toBe(429);
+    // Even the right password waits.
+    expect((await signIn(auth, "rahim@example.com", PASSWORD)).status).toBe(429);
+  });
+});
+
+describe("Changing your own password", () => {
+  it("needs the current password, and the new one works afterwards", async () => {
+    const auth = makeAuth();
+    const { sessionCookie } = await signIn(auth, "rahim@example.com", PASSWORD);
+    const change = (currentPassword: string) =>
+      post(auth, "/change-password", { currentPassword, newPassword: "a whole new password" }, { cookie: sessionCookie });
+
+    expect((await change("wrong current password")).ok).toBe(false);
+    expect((await change(PASSWORD)).status).toBe(200);
+
+    expect((await signIn(auth, "rahim@example.com", PASSWORD)).status).toBe(401);
+    expect((await signIn(auth, "rahim@example.com", "a whole new password")).status).toBe(200);
   });
 });
 
 describe("Sessions", () => {
   it("end on the next request once the person is removed, and they can't sign back in", async () => {
-    await db.insert(admins).values([
-      { email: "owner@example.com", role: "owner" },
-      { email: "rahim@example.com", role: "admin" },
-    ]);
     const auth = makeAuth();
-    const rahim = { sub: "g-rahim", email: "rahim@example.com", email_verified: true };
-    const { sessionCookie } = await signInWithGoogle(auth, rahim);
+    const { sessionCookie } = await signIn(auth, "rahim@example.com", PASSWORD);
     expect(await sessionFor(auth, sessionCookie)).not.toBeNull();
 
-    await removeAdmin({ db }, { email: "owner@example.com", role: "owner" }, "rahim@example.com");
+    await removeAdmin({ db }, owner, "rahim@example.com");
 
     expect(await sessionFor(auth, sessionCookie)).toBeNull();
-    const again = await signInWithGoogle(auth, rahim);
-    expect(new URL(again.location, BASE).searchParams.get("error")).toBe(NOT_ALLOWED);
-    expect(again.sessionCookie).toBeUndefined();
-    expect(await db.select().from(sessions)).toEqual([]);
+    expect((await signIn(auth, "rahim@example.com", PASSWORD)).status).toBe(401);
+  });
+
+  it("end when an Owner sets a new password", async () => {
+    const auth = makeAuth();
+    const { sessionCookie } = await signIn(auth, "rahim@example.com", PASSWORD);
+
+    await setPassword({ db }, owner, "rahim@example.com", { password: "set by the owner" });
+
+    expect(await sessionFor(auth, sessionCookie)).toBeNull();
+    expect((await signIn(auth, "rahim@example.com", "set by the owner")).status).toBe(200);
   });
 
   it("reflect a role change on the next request", async () => {
-    await db.insert(admins).values([
-      { email: "owner@example.com", role: "owner" },
-      { email: "rahim@example.com", role: "admin" },
-    ]);
     const auth = makeAuth();
-    const { sessionCookie } = await signInWithGoogle(auth, {
-      sub: "g-rahim",
-      email: "rahim@example.com",
-      email_verified: true,
-    });
+    const { sessionCookie } = await signIn(auth, "rahim@example.com", PASSWORD);
 
-    await changeRole({ db }, { email: "owner@example.com", role: "owner" }, "rahim@example.com", { role: "owner" });
+    await changeRole({ db }, owner, "rahim@example.com", { role: "owner" });
 
     expect(await sessionFor(auth, sessionCookie)).toMatchObject({ role: "owner" });
   });

@@ -21,11 +21,6 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
   - Add `shelterhousinglimited@gmail.com` as a verified destination address.
   - Click the link in the verification email.
   - On the free plan, email can only go to verified addresses.
-- [ ] **Owner: Google sign-in client.**
-  - In Google Cloud console, open *APIs & Services → Credentials → Create credentials → OAuth client ID*, type **Web application**.
-  - Authorized redirect URI: `https://www.shelterhousinglimited.com/api/auth/callback/google`.
-  - Add `http://localhost:8787/api/auth/callback/google` and `http://localhost:3000/api/auth/callback/google` too if the same client is used locally.
-  - The consent screen needs only the app name and support email; the scopes are the defaults (`openid email profile`).
 - [ ] **Owner: Turnstile.**
   - In Cloudflare, open *Turnstile → Add widget*.
   - Hostnames: `shelterhousinglimited.com` and `www.shelterhousinglimited.com`.
@@ -40,7 +35,7 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
   - [ ] `npx wrangler r2 bucket create shelter-next-cache` (OpenNext page cache)
   - [ ] the D1 database `shelter-next-tag-cache`. Its id is already in `wrangler.jsonc`; check it with `npx wrangler d1 list`.
   - [ ] The Images binding needs no setup. Its free allowance is 5,000 unique transformations a month.
-- [ ] **Owner: decide the first Owner's email**: the Google account that will manage the team.
+- [ ] **Owner: decide the first Owner** (the superadmin who manages the team): their name and email.
 
 ## 2. Worker secrets and build settings
 
@@ -49,9 +44,6 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
   ```sh
   npx wrangler secret put DATABASE_URL         # Neon pooled connection string (production)
   npx wrangler secret put AUTH_SECRET          # openssl rand -base64 32 (a new one, not the local one)
-  npx wrangler secret put AUTH_GOOGLE_ID
-  npx wrangler secret put AUTH_GOOGLE_SECRET
-  npx wrangler secret put OWNER_EMAIL
   npx wrangler secret put TURNSTILE_SECRET_KEY # the production Turnstile secret
   ```
 
@@ -102,7 +94,7 @@ Secrets never go in chat, issues or commits. They go only in the git-ignored loc
 
 ## 5. After go-live
 
-- [ ] **Owner:** sign in at `/admin` with the first Owner's Google account, then add the other admins under **Team**.
+- [ ] **Owner:** run `npm run admin:create-owner` against the production database (with its `DATABASE_URL` in `.env`), sign in at `/admin`, then add the other admins under **Team** and send each their starting password privately.
 - [ ] **Owner:** send a test message through the contact form and confirm it reaches the company Gmail, with a working "Open in the admin inbox" link.
 - [ ] **Dev:** check the limits and record the results below:
   - [ ] **CPU time:** in Cloudflare open *Workers → Metrics*, browse the home page, a project page and the admin pages, then check the CPU time at p50 and p99. The free plan allows 10 ms per request.

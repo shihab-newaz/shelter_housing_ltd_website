@@ -1,17 +1,14 @@
-import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { addAdminSchema, changeRoleSchema } from "@/lib/admin-access";
+import { and, asc, desc, eq, ne, or, sql } from "drizzle-orm";
+import { addAdminSchema, changeRoleSchema, firstOwnerSchema, setPasswordSchema, type AddAdminInput } from "@/lib/admin-access";
 import type { Actor } from "@/server/auth/actor";
+import { hashPasswordSql } from "@/server/auth/password";
 import type { Database } from "@/server/db";
-import { admins, sessions, users, type AdminRole } from "@/server/db/schema";
+import { atomic, isUniqueViolation } from "@/server/db/atomic";
+import { accounts, admins, sessions, users, type AdminRole } from "@/server/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 
 export interface AdminsDeps {
   db: Database;
-  /**
-   * The first Owner, from configuration (OWNER_EMAIL). Only honoured while the
-   * allowlist has no Owner, so it cannot bring back someone who was removed.
-   */
-  bootstrapOwnerEmail?: string | null;
 }
 
 export type AccessDecision = { allowed: true; role: AdminRole } | { allowed: false };
@@ -22,7 +19,7 @@ export function normalizeEmail(email: string): string {
 }
 
 /** The role of an allowlisted email, or null if it is not on the allowlist. */
-export async function getRole({ db }: Pick<AdminsDeps, "db">, email: string | null | undefined): Promise<AdminRole | null> {
+export async function getRole({ db }: AdminsDeps, email: string | null | undefined): Promise<AdminRole | null> {
   if (!email?.trim()) return null;
   const [row] = await db
     .select({ role: admins.role })
@@ -33,59 +30,18 @@ export async function getRole({ db }: Pick<AdminsDeps, "db">, email: string | nu
 }
 
 /**
- * Decides whether an email is on the allowlist (or is the bootstrap Owner,
- * who is added as the first Owner here).
- */
-export async function checkAllowed(deps: AdminsDeps, email: string | null | undefined): Promise<AccessDecision> {
-  if (!email?.trim()) return { allowed: false };
-  const normalized = normalizeEmail(email);
-
-  const role = await getRole(deps, normalized);
-  if (role) return { allowed: true, role };
-
-  const bootstrap = deps.bootstrapOwnerEmail?.trim() ? normalizeEmail(deps.bootstrapOwnerEmail) : null;
-  if (bootstrap !== normalized) return { allowed: false };
-
-  const [anyOwner] = await deps.db.select({ email: admins.email }).from(admins).where(eq(admins.role, "owner")).limit(1);
-  if (anyOwner) return { allowed: false };
-
-  await deps.db.insert(admins).values({ email: normalized, role: "owner", addedBy: null }).onConflictDoNothing();
-  return { allowed: true, role: "owner" };
-}
-
-/** Who Google says is signing in. */
-export interface SignInIdentity {
-  email: string | null | undefined;
-  /** Google's `email_verified` claim. */
-  emailVerified: boolean | null | undefined;
-}
-
-/**
- * Decides whether a Google sign-in may go ahead: Google must have verified the
- * email, and it must be on the allowlist. Checked before a user record is
- * created, so strangers' profiles are never stored, and on every later sign-in.
- */
-export async function checkSignIn(deps: AdminsDeps, identity: SignInIdentity): Promise<AccessDecision> {
-  if (identity.emailVerified !== true) return { allowed: false };
-  return checkAllowed(deps, identity.email);
-}
-
-/**
  * Decides whether a session may be created for a stored user: they must still
  * be on the allowlist. The last check before anyone gets a session cookie.
  */
 export async function checkSessionUser(deps: AdminsDeps, userId: string): Promise<AccessDecision> {
-  const [user] = await deps.db
-    .select({ email: users.email, emailVerified: users.emailVerified })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!user) return { allowed: false };
-  return checkSignIn(deps, user);
+  const [user] = await deps.db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  const role = await getRole(deps, user?.email);
+  return role ? { allowed: true, role } : { allowed: false };
 }
 
 // ---------------------------------------------------------------------------
-// Allowlist management: Owners only.
+// Accounts. Each admin is an allowlist row, a Better Auth user and a
+// "credential" account holding their bcrypt password hash (made by Postgres).
 // ---------------------------------------------------------------------------
 
 export type { Actor };
@@ -95,7 +51,6 @@ export interface AllowlistEntry {
   role: AdminRole;
   addedBy: string | null;
   addedAt: Date;
-  /** From their Google profile, once they have signed in. */
   name: string | null;
   image: string | null;
 }
@@ -112,7 +67,43 @@ function requireOwner(actor: Actor) {
  */
 const otherOwnersRemain = sql`(select count(*) from (select 1 from ${admins} where ${admins.role} = 'owner' for update) as owners) > 1`;
 
-export async function listAdmins({ db }: Pick<AdminsDeps, "db">, actor: Actor): Promise<AllowlistEntry[]> {
+/** The statements that create someone's allowlist entry, user and password, in one batch. */
+function createAccount(db: Database, person: AddAdminInput, addedBy: string | null) {
+  const userId = crypto.randomUUID();
+  return atomic(db, (q) => [
+    // A user left over from earlier (e.g. before sign-in changed) would block the new one.
+    q.delete(users).where(eq(sql`lower(${users.email})`, person.email)),
+    q.insert(admins).values({ email: person.email, role: person.role, addedBy }),
+    q.insert(users).values({ id: userId, name: person.name, email: person.email, emailVerified: true }),
+    q.insert(accounts).values({
+      id: crypto.randomUUID(),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: hashPasswordSql(person.password),
+    }),
+  ]);
+}
+
+function parse<T>(schema: { safeParse(input: unknown): { success: boolean; data?: unknown; error?: { issues: { path: PropertyKey[]; message: string }[] } } }, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new ValidationError(fieldErrorsOf(parsed.error.issues));
+  return parsed.data as T;
+}
+
+/**
+ * Creates the first Owner (`npm run admin:create-owner`). Refused once any
+ * Owner exists: after that, Owners add people on the Team page.
+ */
+export async function createFirstOwner({ db }: AdminsDeps, input: unknown): Promise<{ email: string }> {
+  const person = parse<Omit<AddAdminInput, "role">>(firstOwnerSchema, input);
+  const [anyOwner] = await db.select({ email: admins.email }).from(admins).where(eq(admins.role, "owner")).limit(1);
+  if (anyOwner) throw new ConflictError("An Owner already exists. Owners add everyone else on the Team page.");
+  await createAccount(db, { ...person, role: "owner" }, null);
+  return { email: person.email };
+}
+
+export async function listAdmins({ db }: AdminsDeps, actor: Actor): Promise<AllowlistEntry[]> {
   requireOwner(actor);
   return db
     .select({
@@ -128,30 +119,40 @@ export async function listAdmins({ db }: Pick<AdminsDeps, "db">, actor: Actor): 
     .orderBy(desc(sql`${admins.role} = 'owner'`), asc(admins.email));
 }
 
-export async function addAdmin({ db }: Pick<AdminsDeps, "db">, actor: Actor, input: unknown): Promise<void> {
+/** An Owner adds someone with a starting password, which they pass on and the person can change. */
+export async function addAdmin({ db }: AdminsDeps, actor: Actor, input: unknown): Promise<void> {
   requireOwner(actor);
-  const parsed = addAdminSchema.safeParse(input);
-  if (!parsed.success) throw new ValidationError(fieldErrorsOf(parsed.error.issues));
-
-  const { email, role } = parsed.data as { email: string; role: AdminRole };
-  const inserted = await db
-    .insert(admins)
-    .values({ email, role, addedBy: normalizeEmail(actor.email) })
-    .onConflictDoNothing()
-    .returning({ email: admins.email });
-  if (inserted.length === 0) throw new ConflictError(`${email} already has access.`);
+  const person = parse<AddAdminInput>(addAdminSchema, input);
+  const taken = () => new ConflictError(`${person.email} already has access.`);
+  if (await getRole({ db }, person.email)) throw taken();
+  try {
+    await createAccount(db, person, normalizeEmail(actor.email));
+  } catch (error) {
+    if (isUniqueViolation(error)) throw taken();
+    throw error;
+  }
 }
 
-export async function changeRole(
-  { db }: Pick<AdminsDeps, "db">,
-  actor: Actor,
-  email: string,
-  input: unknown,
-): Promise<void> {
+/** An Owner sets a new password for someone (they forgot theirs), signing them out everywhere. */
+export async function setPassword({ db }: AdminsDeps, actor: Actor, email: string, input: unknown): Promise<void> {
   requireOwner(actor);
-  const parsed = changeRoleSchema.safeParse(input);
-  if (!parsed.success) throw new ValidationError(fieldErrorsOf(parsed.error.issues));
-  const role = parsed.data.role as AdminRole;
+  const { password } = parse<{ password: string }>(setPasswordSchema, input);
+  const target = normalizeEmail(email);
+  const [user] = await db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, target)).limit(1);
+  if (!user || !(await getRole({ db }, target))) throw new NotFoundError(`${target} isn't on the list.`);
+
+  await atomic(db, (q) => [
+    q
+      .update(accounts)
+      .set({ password: hashPasswordSql(password) })
+      .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, "credential"))),
+    q.delete(sessions).where(eq(sessions.userId, user.id)),
+  ]);
+}
+
+export async function changeRole({ db }: AdminsDeps, actor: Actor, email: string, input: unknown): Promise<void> {
+  requireOwner(actor);
+  const { role } = parse<{ role: AdminRole }>(changeRoleSchema, input);
   const target = normalizeEmail(email);
 
   const updated = await db
@@ -162,8 +163,8 @@ export async function changeRole(
   if (updated.length === 0) await explainNoChange(db, target);
 }
 
-/** Removes someone from the allowlist and ends their sessions immediately. */
-export async function removeAdmin({ db }: Pick<AdminsDeps, "db">, actor: Actor, email: string): Promise<void> {
+/** Removes someone: their allowlist entry, account and password go, and their sessions end immediately. */
+export async function removeAdmin({ db }: AdminsDeps, actor: Actor, email: string): Promise<void> {
   requireOwner(actor);
   const target = normalizeEmail(email);
 
@@ -173,8 +174,8 @@ export async function removeAdmin({ db }: Pick<AdminsDeps, "db">, actor: Actor, 
     .returning({ email: admins.email });
   if (deleted.length === 0) await explainNoChange(db, target);
 
-  const accounts = db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, target));
-  await db.delete(sessions).where(inArray(sessions.userId, accounts));
+  // Cascades to their sessions and password.
+  await db.delete(users).where(eq(sql`lower(${users.email})`, target));
 }
 
 /** An update or delete matched nothing: either nobody has that email, or they are the last Owner. */

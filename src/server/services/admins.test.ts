@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { admins, users } from "@/server/db/schema";
+import { accounts, admins, users } from "@/server/db/schema";
+import { ConflictError, ValidationError } from "@/server/errors";
 import { createTestDb } from "@/server/testing/db";
-import { checkAllowed, checkSessionUser, checkSignIn, getRole } from "./admins";
+import { checkSessionUser, createFirstOwner, getRole } from "./admins";
+
+const PASSWORD = "correct horse battery";
 
 let db: Database;
 
@@ -11,144 +14,63 @@ beforeEach(async () => {
   db = await createTestDb();
 });
 
-describe("checkAllowed", () => {
-  it("allows an Admin on the allowlist", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin", addedBy: "owner@example.com" });
+describe("createFirstOwner", () => {
+  it("creates the Owner with a bcrypt hash, never the password itself", async () => {
+    const { email } = await createFirstOwner({ db }, { name: "Shihab", email: " Owner@Example.com ", password: PASSWORD });
 
-    expect(await checkAllowed({ db }, "rahim@example.com")).toEqual({ allowed: true, role: "admin" });
+    expect(email).toBe("owner@example.com");
+    expect(await getRole({ db }, "owner@example.com")).toBe("owner");
+    const [user] = await db.select().from(users);
+    expect(user).toMatchObject({ name: "Shihab", email: "owner@example.com", emailVerified: true });
+    const [account] = await db.select().from(accounts).where(eq(accounts.userId, user.id));
+    expect(account.providerId).toBe("credential");
+    expect(account.password).toMatch(/^\$2[aby]\$10\$/);
+    expect(account.password).not.toContain(PASSWORD);
   });
 
-  it("allows an Owner on the allowlist", async () => {
-    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
+  it("is refused once an Owner exists", async () => {
+    await createFirstOwner({ db }, { name: "First", email: "first@example.com", password: PASSWORD });
 
-    expect(await checkAllowed({ db }, "owner@example.com")).toEqual({ allowed: true, role: "owner" });
+    await expect(
+      createFirstOwner({ db }, { name: "Second", email: "second@example.com", password: PASSWORD }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(await getRole({ db }, "second@example.com")).toBeNull();
   });
 
-  it("refuses an email that is not on the allowlist", async () => {
-    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
+  it("requires a name, a valid email and a password of at least 12 characters", async () => {
+    const error = await createFirstOwner({ db }, { name: "", email: "nope", password: "short" }).catch((e) => e);
 
-    expect(await checkAllowed({ db }, "stranger@example.com")).toEqual({ allowed: false });
-  });
-
-  it("refuses a missing email", async () => {
-    expect(await checkAllowed({ db, bootstrapOwnerEmail: "owner@example.com" }, null)).toEqual({ allowed: false });
-    expect(await checkAllowed({ db }, "   ")).toEqual({ allowed: false });
-  });
-
-  it("ignores case and surrounding spaces", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-
-    expect(await checkAllowed({ db }, "  Rahim@Example.COM ")).toEqual({ allowed: true, role: "admin" });
-  });
-
-  it("lets the configured Owner in before any Owner exists, and records them", async () => {
-    const decision = await checkAllowed({ db, bootstrapOwnerEmail: " Owner@Example.com" }, "owner@example.com");
-
-    expect(decision).toEqual({ allowed: true, role: "owner" });
-    const [row] = await db.select().from(admins).where(eq(admins.email, "owner@example.com"));
-    expect(row).toMatchObject({ email: "owner@example.com", role: "owner", addedBy: null });
-  });
-
-  it("ignores the configured Owner once the allowlist has an Owner", async () => {
-    // The configured Owner was removed or replaced by someone else: they must not get back in.
-    await db.insert(admins).values({ email: "new-owner@example.com", role: "owner" });
-
-    expect(await checkAllowed({ db, bootstrapOwnerEmail: "old-owner@example.com" }, "old-owner@example.com")).toEqual({
-      allowed: false,
-    });
-  });
-
-  it("keeps the configured Owner's current role when they are already on the allowlist", async () => {
-    await db.insert(admins).values([
-      { email: "boss@example.com", role: "owner" },
-      { email: "founder@example.com", role: "admin" },
-    ]);
-
-    expect(await checkAllowed({ db, bootstrapOwnerEmail: "founder@example.com" }, "founder@example.com")).toEqual({
-      allowed: true,
-      role: "admin",
-    });
-  });
-
-  it("does not let a stranger in through the bootstrap path", async () => {
-    expect(await checkAllowed({ db, bootstrapOwnerEmail: "owner@example.com" }, "stranger@example.com")).toEqual({
-      allowed: false,
-    });
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(Object.keys(error.fieldErrors).sort()).toEqual(["email", "name", "password"]);
     expect(await db.select().from(admins)).toEqual([]);
   });
 });
 
 describe("getRole", () => {
-  it("returns the role for an allowlisted email, ignoring case", async () => {
-    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
-
-    expect(await getRole({ db }, "OWNER@example.com")).toBe("owner");
+  it("returns the role for an allowlisted email, ignoring case and spaces", async () => {
+    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
+    expect(await getRole({ db }, "  RAHIM@example.com ")).toBe("admin");
   });
 
   it("returns null for anyone else", async () => {
     expect(await getRole({ db }, "stranger@example.com")).toBeNull();
-    expect(await getRole({ db }, undefined)).toBeNull();
-  });
-});
-
-describe("checkSignIn", () => {
-  it("allows a verified, allowlisted Google email", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-
-    expect(await checkSignIn({ db }, { email: "Rahim@example.com", emailVerified: true })).toEqual({
-      allowed: true,
-      role: "admin",
-    });
-  });
-
-  it("refuses an email Google hasn't verified, even on the allowlist", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-
-    expect(await checkSignIn({ db }, { email: "rahim@example.com", emailVerified: false })).toEqual({ allowed: false });
-    expect(await checkSignIn({ db }, { email: "rahim@example.com", emailVerified: undefined })).toEqual({ allowed: false });
-  });
-
-  it("does not bootstrap the configured Owner from an unverified email", async () => {
-    const decision = await checkSignIn(
-      { db, bootstrapOwnerEmail: "owner@example.com" },
-      { email: "owner@example.com", emailVerified: false },
-    );
-
-    expect(decision).toEqual({ allowed: false });
-    expect(await db.select().from(admins)).toEqual([]);
-  });
-
-  it("bootstraps the configured Owner from a verified email", async () => {
-    expect(
-      await checkSignIn({ db, bootstrapOwnerEmail: "owner@example.com" }, { email: "owner@example.com", emailVerified: true }),
-    ).toEqual({ allowed: true, role: "owner" });
+    expect(await getRole({ db }, "")).toBeNull();
+    expect(await getRole({ db }, null)).toBeNull();
   });
 });
 
 describe("checkSessionUser", () => {
-  async function addUser(id: string, email: string, emailVerified = true) {
-    await db.insert(users).values({ id, email, name: id, emailVerified });
-  }
-
   it("allows a stored user who is still on the allowlist", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-    await addUser("u-rahim", "rahim@example.com");
+    await createFirstOwner({ db }, { name: "Owner", email: "owner@example.com", password: PASSWORD });
+    const [user] = await db.select().from(users);
 
-    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: true, role: "admin" });
+    expect(await checkSessionUser({ db }, user.id)).toEqual({ allowed: true, role: "owner" });
   });
 
-  it("refuses a stored user who was removed from the allowlist", async () => {
-    await db.insert(admins).values({ email: "owner@example.com", role: "owner" });
-    await addUser("u-rahim", "rahim@example.com");
+  it("refuses a user who is no longer on the allowlist, and an unknown user", async () => {
+    await db.insert(users).values({ id: "u-old", name: "Old", email: "old@example.com" });
 
-    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: false });
-  });
-
-  it("refuses an unverified email and an unknown user", async () => {
-    await db.insert(admins).values({ email: "rahim@example.com", role: "admin" });
-    await addUser("u-rahim", "rahim@example.com", false);
-
-    expect(await checkSessionUser({ db }, "u-rahim")).toEqual({ allowed: false });
-    expect(await checkSessionUser({ db }, "u-ghost")).toEqual({ allowed: false });
+    expect(await checkSessionUser({ db }, "u-old")).toEqual({ allowed: false });
+    expect(await checkSessionUser({ db }, "u-missing")).toEqual({ allowed: false });
   });
 });

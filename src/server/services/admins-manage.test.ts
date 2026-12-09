@@ -1,66 +1,112 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db";
-import { admins, sessions, users } from "@/server/db/schema";
+import { accounts, admins, sessions, users } from "@/server/db/schema";
+import { postgresPasswordHasher } from "@/server/auth/password";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { createTestDb } from "@/server/testing/db";
-import { addAdmin, changeRole, getRole, listAdmins, removeAdmin, type Actor } from "./admins";
+import {
+  addAdmin,
+  changeRole,
+  createFirstOwner,
+  getRole,
+  listAdmins,
+  removeAdmin,
+  setPassword,
+  type Actor,
+} from "./admins";
 
 const owner: Actor = { email: "owner@example.com", role: "owner" };
 const admin: Actor = { email: "rahim@example.com", role: "admin" };
+const PASSWORD = "correct horse battery";
 
 let db: Database;
 
 beforeEach(async () => {
   db = await createTestDb();
-  await db.insert(admins).values([
-    { email: "owner@example.com", role: "owner" },
-    { email: "rahim@example.com", role: "admin", addedBy: "owner@example.com" },
-  ]);
+  await createFirstOwner({ db }, { name: "Owner", email: "owner@example.com", password: PASSWORD });
+  await addAdmin({ db }, owner, { name: "Rahim", email: "rahim@example.com", role: "admin", password: PASSWORD });
 });
 
-async function signIn(email: string, id: string) {
-  await db.insert(users).values({ id, email, name: `User ${id}` });
-  await db
-    .insert(sessions)
-    .values({ id: `s-${id}`, token: `token-${id}`, userId: id, expiresAt: new Date(Date.now() + 86_400_000) });
+const userId = async (email: string) => (await db.select().from(users).where(eq(users.email, email)))[0]?.id;
+
+async function startSession(email: string) {
+  const id = await userId(email);
+  await db.insert(sessions).values({ id: `s-${id}`, token: `token-${id}`, userId: id, expiresAt: new Date(Date.now() + 86_400_000) });
+}
+
+async function passwordWorks(email: string, password: string) {
+  const [account] = await db.select().from(accounts).where(eq(accounts.userId, await userId(email)));
+  return postgresPasswordHasher(db).verify({ hash: account.password, password });
 }
 
 describe("listAdmins", () => {
-  it("lists Owners first, with names of people who have signed in", async () => {
-    await signIn("Rahim@Example.com", "u-rahim");
-
+  it("lists Owners first, with their names and who added them", async () => {
     const list = await listAdmins({ db }, owner);
 
-    expect(list.map((entry) => [entry.email, entry.role, entry.name])).toEqual([
-      ["owner@example.com", "owner", null],
-      ["rahim@example.com", "admin", "User u-rahim"],
+    expect(list.map((entry) => [entry.email, entry.role, entry.name, entry.addedBy])).toEqual([
+      ["owner@example.com", "owner", "Owner", null],
+      ["rahim@example.com", "admin", "Rahim", "owner@example.com"],
     ]);
   });
 });
 
 describe("addAdmin", () => {
-  it("lets an Owner add an Admin or an Owner, normalising the email", async () => {
-    await addAdmin({ db }, owner, { email: "  Karim@Example.COM ", role: "admin" });
-    await addAdmin({ db }, owner, { email: "partner@example.com", role: "owner" });
+  it("creates an account with the starting password, normalising the email", async () => {
+    await addAdmin({ db }, owner, { name: "Karim", email: "  Karim@Example.COM ", role: "admin", password: "another good password" });
+    await addAdmin({ db }, owner, { name: "Partner", email: "partner@example.com", role: "owner", password: PASSWORD });
 
     expect(await getRole({ db }, "karim@example.com")).toBe("admin");
     expect(await getRole({ db }, "partner@example.com")).toBe("owner");
-    const list = await listAdmins({ db }, owner);
-    expect(list.find((entry) => entry.email === "karim@example.com")?.addedBy).toBe("owner@example.com");
+    expect(await passwordWorks("karim@example.com", "another good password")).toBe(true);
+    expect(await passwordWorks("karim@example.com", PASSWORD)).toBe(false);
   });
 
   it("rejects an email that already has access", async () => {
-    await expect(addAdmin({ db }, owner, { email: "RAHIM@example.com", role: "owner" })).rejects.toBeInstanceOf(
-      ConflictError,
-    );
+    await expect(
+      addAdmin({ db }, owner, { name: "Again", email: "RAHIM@example.com", role: "owner", password: PASSWORD }),
+    ).rejects.toBeInstanceOf(ConflictError);
     expect(await getRole({ db }, "rahim@example.com")).toBe("admin");
   });
 
-  it("rejects an invalid email or role", async () => {
-    const error = await addAdmin({ db }, owner, { email: "nope", role: "superuser" }).catch((e) => e);
+  it("replaces a user left behind without access", async () => {
+    await db.insert(users).values({ id: "u-stale", name: "Stale", email: "karim@example.com" });
+
+    await addAdmin({ db }, owner, { name: "Karim", email: "karim@example.com", role: "admin", password: PASSWORD });
+
+    expect(await userId("karim@example.com")).not.toBe("u-stale");
+    expect(await passwordWorks("karim@example.com", PASSWORD)).toBe(true);
+  });
+
+  it("rejects a missing name, an invalid email or role, and a short password", async () => {
+    const error = await addAdmin({ db }, owner, { name: " ", email: "nope", role: "superuser", password: "short" }).catch((e) => e);
 
     expect(error).toBeInstanceOf(ValidationError);
-    expect(error.fieldErrors).toEqual({ email: "Please enter a valid email address", role: "Choose Owner or Admin" });
+    expect(error.fieldErrors).toEqual({
+      name: "Name is required",
+      email: "Please enter a valid email address",
+      role: "Choose Owner or Admin",
+      password: "Use at least 12 characters.",
+    });
+  });
+});
+
+describe("setPassword", () => {
+  it("sets a new password and signs the person out everywhere", async () => {
+    await startSession("rahim@example.com");
+    await startSession("owner@example.com");
+
+    await setPassword({ db }, owner, "Rahim@Example.com", { password: "brand new password" });
+
+    expect(await passwordWorks("rahim@example.com", "brand new password")).toBe(true);
+    expect(await passwordWorks("rahim@example.com", PASSWORD)).toBe(false);
+    const remaining = await db.select({ userId: sessions.userId }).from(sessions);
+    expect(remaining).toEqual([{ userId: await userId("owner@example.com") }]);
+  });
+
+  it("rejects a short password and an unknown email", async () => {
+    await expect(setPassword({ db }, owner, "rahim@example.com", { password: "short" })).rejects.toBeInstanceOf(ValidationError);
+    await expect(setPassword({ db }, owner, "ghost@example.com", { password: PASSWORD })).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 
@@ -88,19 +134,20 @@ describe("changeRole", () => {
 });
 
 describe("removeAdmin", () => {
-  it("removes someone and ends their sessions immediately", async () => {
-    await signIn("rahim@example.com", "u-rahim");
-    await signIn("owner@example.com", "u-owner");
+  it("removes their access, account and password, and ends their sessions", async () => {
+    await startSession("rahim@example.com");
+    await startSession("owner@example.com");
 
     await removeAdmin({ db }, owner, "rahim@example.com");
 
     expect(await getRole({ db }, "rahim@example.com")).toBeNull();
-    const remaining = await db.select({ userId: sessions.userId }).from(sessions);
-    expect(remaining).toEqual([{ userId: "u-owner" }]);
+    expect(await userId("rahim@example.com")).toBeUndefined();
+    expect(await db.select().from(accounts)).toHaveLength(1);
+    expect(await db.select({ userId: sessions.userId }).from(sessions)).toEqual([{ userId: await userId("owner@example.com") }]);
   });
 
   it("never removes the last Owner", async () => {
-    await signIn("owner@example.com", "u-owner");
+    await startSession("owner@example.com");
 
     await expect(removeAdmin({ db }, owner, "owner@example.com")).rejects.toBeInstanceOf(ConflictError);
 
@@ -109,7 +156,7 @@ describe("removeAdmin", () => {
   });
 
   it("removes an Owner when another Owner remains", async () => {
-    await addAdmin({ db }, owner, { email: "partner@example.com", role: "owner" });
+    await addAdmin({ db }, owner, { name: "Partner", email: "partner@example.com", role: "owner", password: PASSWORD });
 
     await removeAdmin({ db }, owner, "owner@example.com");
 
@@ -123,9 +170,11 @@ describe("removeAdmin", () => {
 });
 
 describe("Admins", () => {
-  it("are forbidden from every allowlist action", async () => {
+  it("are forbidden from every team action", async () => {
+    const person = { name: "X", email: "x@example.com", role: "admin", password: PASSWORD };
     await expect(listAdmins({ db }, admin)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(addAdmin({ db }, admin, { email: "x@example.com", role: "admin" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(addAdmin({ db }, admin, person)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(setPassword({ db }, admin, "owner@example.com", { password: PASSWORD })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(changeRole({ db }, admin, "rahim@example.com", { role: "owner" })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(removeAdmin({ db }, admin, "owner@example.com")).rejects.toBeInstanceOf(ForbiddenError);
 

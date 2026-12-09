@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ const migrationsFolder = fileURLToPath(new URL("../../../drizzle", import.meta.u
  * Each call is isolated, so tests never share state.
  */
 export async function createTestDb(): Promise<Database> {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { pgcrypto } });
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder });
   return db as unknown as Database;

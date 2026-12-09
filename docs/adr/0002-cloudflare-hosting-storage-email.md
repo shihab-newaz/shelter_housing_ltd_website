@@ -23,7 +23,7 @@ The site also needs file storage for project images and brochure PDFs, and a way
 ## Consequences
 
 - Hosting, storage, email and DNS are all on one vendor and one dashboard.
-- **The 10 ms CPU limit is the main risk.** It is reduced by caching public pages and by avoiding CPU-heavy work in requests (no password hashing, see [ADR 4](0004-authjs-google-allowlist-roles.md)). If it is still hit, the fallback is Workers Paid at **$5/month**, which also lifts the email limit below.
+- **The 10 ms CPU limit is the main risk.** It is reduced by caching public pages and by avoiding CPU-heavy work in requests (passwords are hashed by Postgres, not the Worker, see [ADR 4](0004-authjs-google-allowlist-roles.md)). If it is still hit, the fallback is Workers Paid at **$5/month**, which also lifts the email limit below.
 - On the free plan, Email Service can **only send to verified destination addresses**. That is fine for inquiry notifications to the company Gmail. Auto-replies to people who submit the form are out of scope until we move to Workers Paid (see [ADR 5](0005-contact-form-api-route.md)).
 - On-demand revalidation in OpenNext needs Cloudflare's incremental and tag cache bindings, which adds some configuration.
 - The OpenNext docs and Cloudflare's limits page disagree on the free-plan Worker size limit (3 MiB vs 64 MiB). Check the bundle size at the first deploy.

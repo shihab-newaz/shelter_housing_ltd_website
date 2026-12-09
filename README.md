@@ -67,8 +67,7 @@ See `.env.example`. `NEXT_PUBLIC_*` variables are **inlined at build time**: the
 | --- | --- |
 | `NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE`, `NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP` | Hero background video URLs |
 | `DATABASE_URL` | Neon connection string (pooled) |
-| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Admin sign-in (Better Auth + Google OAuth). See [Admin sign-in](#admin-sign-in) |
-| `OWNER_EMAIL` | The first Owner, used only while the allowlist has no Owner |
+| `AUTH_SECRET` | Signs admin session cookies. See [Admin sign-in](#admin-sign-in) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Contact-form spam check. Use Cloudflare's test keys locally (see `.env.example`) |
 | `NEXT_PUBLIC_MEDIA_BASE_URL` | Optional. Base URL for R2 media; defaults to the `/media` route |
 
@@ -81,18 +80,14 @@ npm run db:seed      # projects -> Neon, images -> local R2 (wrangler dev reads 
 
 ### Admin sign-in
 
-Admins sign in at `/admin` with Google, through [Better Auth](https://www.better-auth.com) (ADR 0004). Only emails on the allowlist (managed by Owners at `/admin/team`) get in. `OWNER_EMAIL` becomes the first Owner the first time they sign in, as long as the allowlist has no Owner.
+Admins sign in at `/admin` with their email and password, through [Better Auth](https://www.better-auth.com) (ADR 0004). There is no sign-up: the first Owner (the superadmin) is created with a script, and Owners add everyone else at `/admin/team` with a starting password. Everyone can change their own password at `/admin/account`; an Owner can set a new one for someone who forgot theirs.
 
 1. Generate `AUTH_SECRET` with `openssl rand -base64 32`.
-2. In the Google Cloud console (APIs & Services > Credentials), create an **OAuth client ID** of type *Web application* and copy its ID and secret into `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
-3. Add these **Authorized redirect URIs** to the client:
-   - `https://www.shelterhousinglimited.com/api/auth/callback/google` (production)
-   - `http://localhost:3000/api/auth/callback/google` (`npm run dev`)
-   - `http://localhost:8787/api/auth/callback/google` (`npm run preview`)
+2. Run `npm run db:migrate`, then `npm run admin:create-owner` (uses `DATABASE_URL` from `.env`). It asks for a name, email and password, and refuses once an Owner exists.
 
-There is no base-URL variable to set: the redirect URI is built from the request's host when it is `www.shelterhousinglimited.com` or `localhost`/`127.0.0.1` on any port (`https` for the site, `http` for local hosts). Any other host uses the production URL. To serve the admin from another domain, add it to `SITE_BASE_URL` in `src/server/auth/better-auth.ts` and register its redirect URI.
+Passwords are hashed with bcrypt by Postgres (the `pgcrypto` extension), so the Worker's CPU limit isn't spent on hashing. Sign-in attempts are rate limited per IP (10 per 15 minutes) in the `rate_limits` table.
 
-Sessions are stored in the `sessions` table and checked on every request, so removing someone from the allowlist signs them out immediately. Google's access and refresh tokens are never stored.
+Sessions are stored in the `sessions` table and checked on every request, so removing someone or setting their password signs them out immediately. To serve the admin from another domain, add it to `SITE_BASE_URL` in `src/server/auth/better-auth.ts`.
 
 ### Contact-form email
 
@@ -127,7 +122,7 @@ npm run deploy
 
 Worker settings live in `wrangler.jsonc`; OpenNext settings in `open-next.config.ts`.
 
-For the first production deploy (DNS, email, Google sign-in, Turnstile, secrets, seed, domain), follow [docs/go-live.md](docs/go-live.md).
+For the first production deploy (DNS, email, Turnstile, secrets, seed, first Owner, domain), follow [docs/go-live.md](docs/go-live.md).
 
 ## License
 

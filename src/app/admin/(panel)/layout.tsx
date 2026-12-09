@@ -21,7 +21,10 @@ export default async function AdminPanelLayout({ children }: { children: ReactNo
           </Link>
           <AdminNav role={session.role} />
           <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden text-muted-foreground sm:inline">{session.email}</span>
+            <Link href="/admin/account" className="text-muted-foreground hover:underline" title="Account and password">
+              <span className="hidden sm:inline">{session.email}</span>
+              <span className="sm:hidden">Account</span>
+            </Link>
             <Badge variant={session.role === "owner" ? "default" : "secondary"}>
               {session.role === "owner" ? "Owner" : "Admin"}
             </Badge>

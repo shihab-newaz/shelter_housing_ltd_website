@@ -2,20 +2,23 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import type { Database } from "@/server/db";
 import * as schema from "@/server/db/schema";
-import { checkSessionUser, checkSignIn, getRole } from "@/server/services/admins";
+import { checkSessionUser, getRole } from "@/server/services/admins";
 import type { AdminSession } from "./guard";
+import { postgresPasswordHasher } from "./password";
 
 const DAY = 24 * 60 * 60;
+const MINUTE = 60;
 
-/** The `?error=` code on /admin/sign-in when a Google account is not on the allowlist (or its email is unverified). */
+/** The error code when someone with a valid password is no longer on the allowlist. */
 export const NOT_ALLOWED = "not_allowed";
 
 /**
- * Where the site is served. The OAuth redirect URI is `<origin>/api/auth/callback/google`,
- * built from the request's Host header when it is one of these; anything else
- * gets the production origin.
+ * Where the site is served. Cookies and the allowed request origin follow the
+ * request's Host header when it is one of these; anything else gets the
+ * production origin.
  */
 export const SITE_BASE_URL = {
   allowedHosts: [
@@ -30,40 +33,36 @@ export const SITE_BASE_URL = {
 
 export interface AuthConfig {
   db: Database;
-  /** AUTH_SECRET: signs the session cookie and encrypts OAuth state. */
+  /** AUTH_SECRET: signs the session cookie. */
   secret: string;
-  /** AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET. */
-  google: { clientId: string; clientSecret: string };
-  /** OWNER_EMAIL: the first Owner, only honoured while the allowlist has no Owner. */
-  ownerEmail?: string | null;
   baseURL?: BetterAuthOptions["baseURL"];
+  /** Off in tests that aren't about rate limiting. */
+  rateLimit?: boolean;
 }
 
 function notAllowed(): never {
-  throw new APIError("FORBIDDEN", { code: NOT_ALLOWED, message: "This Google account doesn't have access." });
+  throw new APIError("FORBIDDEN", { code: NOT_ALLOWED, message: "This account no longer has access." });
 }
 
 /**
- * Better Auth (ADR 0004): Google only, sign-in limited to the admin allowlist,
- * database sessions in Neon with no cookie cache, so removing someone from the
- * allowlist (which deletes their sessions) signs them out on their next request.
+ * Better Auth (ADR 0004): email and password only. Accounts are created by an
+ * Owner (or the first-Owner script), never by signing up. Passwords are
+ * hashed by Postgres. Database sessions in Neon with no cookie cache, so
+ * removing someone (which deletes their user and sessions) signs them out on
+ * their next request.
  */
-export function createAuth({ db, secret, google, ownerEmail, baseURL = SITE_BASE_URL }: AuthConfig) {
-  const deps = { db, bootstrapOwnerEmail: ownerEmail };
-
+export function createAuth({ db, secret, baseURL = SITE_BASE_URL, rateLimit = true }: AuthConfig) {
   return betterAuth({
     appName: "Shelter Housing Ltd admin",
     baseURL,
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
-    socialProviders: {
-      google: {
-        clientId: google.clientId,
-        clientSecret: google.clientSecret,
-        prompt: "select_account",
-        // Sign-in only through the redirect flow, never with an ID token posted by a client.
-        disableIdTokenSignIn: true,
-      },
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+      maxPasswordLength: MAX_PASSWORD_BYTES,
+      password: postgresPasswordHasher(db),
     },
     session: {
       expiresIn: 7 * DAY,
@@ -71,44 +70,24 @@ export function createAuth({ db, secret, google, ownerEmail, baseURL = SITE_BASE
       // Every request reads the session from the database, so a deleted session ends at once.
       cookieCache: { enabled: false },
     },
-    account: {
-      // We only need to know who signed in: Google's tokens are never stored
-      // (see the account hook below), and never refreshed on later sign-ins.
-      updateAccountOnSignIn: false,
-      accountLinking: { enabled: false },
-    },
-    user: {
-      // Runs before a user record is created and on every later Google sign-in,
-      // with Google's fresh profile, so strangers' profiles are never stored.
-      async validateUserInfo({ user, source }) {
-        if (source.method !== "oauth" || source.oauth?.providerId !== "google") return { error: NOT_ALLOWED };
-        // `emailVerified` is Google's `email_verified` claim from this sign-in.
-        const decision = await checkSignIn(deps, { email: user.email, emailVerified: user.emailVerified });
-        if (!decision.allowed) return { error: NOT_ALLOWED, errorDescription: "This Google account doesn't have access." };
+    account: { accountLinking: { enabled: false } },
+    rateLimit: {
+      enabled: rateLimit,
+      // Kept in Neon: a Worker's memory isn't shared between requests.
+      storage: "database",
+      window: MINUTE,
+      max: 100,
+      customRules: {
+        "/sign-in/email": { window: 15 * MINUTE, max: 10 },
+        "/change-password": { window: 15 * MINUTE, max: 10 },
       },
     },
     databaseHooks: {
-      account: {
-        create: {
-          async before(account) {
-            return {
-              data: {
-                ...account,
-                accessToken: null,
-                refreshToken: null,
-                idToken: null,
-                accessTokenExpiresAt: null,
-                refreshTokenExpiresAt: null,
-              },
-            };
-          },
-        },
-      },
       session: {
         create: {
-          // Backstop for any path that creates a session: the person must still be on the allowlist.
+          // Every sign-in: the person must still be on the allowlist.
           async before(session) {
-            const decision = await checkSessionUser(deps, session.userId);
+            const decision = await checkSessionUser({ db }, session.userId);
             if (!decision.allowed) notAllowed();
           },
         },
@@ -116,10 +95,17 @@ export function createAuth({ db, secret, google, ownerEmail, baseURL = SITE_BASE
     },
     // Endpoints the admin panel doesn't use.
     disabledPaths: [
+      "/sign-up/email",
+      "/sign-in/social",
+      "/request-password-reset",
+      "/reset-password",
+      "/send-verification-email",
+      "/verify-email",
       "/update-user",
       "/update-session",
       "/delete-user",
       "/change-email",
+      "/set-password",
       "/link-social",
       "/unlink-account",
       "/list-accounts",
@@ -127,14 +113,12 @@ export function createAuth({ db, secret, google, ownerEmail, baseURL = SITE_BASE
       "/get-access-token",
       "/refresh-token",
     ],
-    // Failed sign-ins land back on the sign-in page with `?error=<code>`.
-    onAPIError: { errorURL: "/admin/sign-in" },
     advanced: {
       // Cloudflare sets this to the visitor's IP (used for rate limiting).
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     telemetry: { enabled: false },
-    // Lets server actions set and clear the session cookie. Must be the last plugin.
+    // Lets server actions clear the session cookie on sign-out. Must be the last plugin.
     plugins: [nextCookies()],
   });
 }

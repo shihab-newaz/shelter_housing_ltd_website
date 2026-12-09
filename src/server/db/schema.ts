@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -85,7 +86,7 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date());
 
-/** People who have signed in with Google. Only verified, allowlisted emails ever get a row. */
+/** Admin accounts. Created only by an Owner (or the first-Owner script), never by signing up. */
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -117,15 +118,16 @@ export const sessions = pgTable(
 );
 
 /**
- * Links a user to their Google account. We store no Google tokens (see
- * src/server/auth/better-auth.ts), but Better Auth's table shape includes the
- * token columns, and `password` (there is no email/password sign-in).
+ * Sign-in methods. Each admin has one "credential" account holding their
+ * password as a bcrypt hash made by Postgres (pgcrypto, see
+ * src/server/auth/password.ts). The token columns are part of Better Auth's
+ * table shape and stay empty: there is no social sign-in.
  */
 export const accounts = pgTable(
   "accounts",
   {
     id: text("id").primaryKey(),
-    /** Google's stable user id (`sub`). */
+    /** For "credential" accounts, the user id. */
     accountId: text("account_id").notNull(),
     providerId: text("provider_id").notNull(),
     userId: text("user_id")
@@ -137,6 +139,7 @@ export const accounts = pgTable(
     accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
     refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
     scope: text("scope"),
+    /** bcrypt hash (`$2a$...`), never the password itself. */
     password: text("password"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -147,7 +150,7 @@ export const accounts = pgTable(
   ],
 );
 
-/** Short-lived values, e.g. the OAuth state while a Google sign-in is in progress. */
+/** Short-lived values Better Auth may need (part of its table shape; unused for password sign-in). */
 export const verifications = pgTable(
   "verifications",
   {
@@ -160,6 +163,15 @@ export const verifications = pgTable(
   },
   (table) => [index("verifications_identifier_idx").on(table.identifier)],
 );
+
+/** Sign-in attempts per IP and endpoint, so passwords can't be guessed quickly. */
+export const rateLimits = pgTable("rate_limits", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  /** Milliseconds since the epoch. */
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
 
 // ---------------------------------------------------------------------------
 // Admin allowlist: who may sign in, and with which role.
@@ -176,7 +188,7 @@ export const admins = pgTable(
     /** Always stored lowercase and trimmed. */
     email: text("email").primaryKey(),
     role: adminRole("role").notNull(),
-    /** Email of the Owner who added this entry; null for the bootstrap Owner. */
+    /** Email of the Owner who added this entry; null for the first Owner (created by script). */
     addedBy: text("added_by"),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -16,9 +16,6 @@ interface __BaseEnv_CloudflareEnv {
 	NEON_BRANCH_ID: string;
 	NEON_FUNCTION_HOST_SUFFIX: string;
 	AUTH_SECRET: string;
-	AUTH_GOOGLE_ID: string;
-	AUTH_GOOGLE_SECRET: string;
-	OWNER_EMAIL: string;
 	NEXT_PUBLIC_TURNSTILE_SITE_KEY: string;
 	TURNSTILE_SECRET_KEY: string;
 	WORKER_SELF_REFERENCE: Service<typeof import("./.open-next/worker").default>;
@@ -34,7 +31,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE" | "NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP" | "DATABASE_URL" | "DATABASE_URL_UNPOOLED" | "NEON_BRANCH" | "NEON_BRANCH_ID" | "NEON_FUNCTION_HOST_SUFFIX" | "AUTH_SECRET" | "AUTH_GOOGLE_ID" | "AUTH_GOOGLE_SECRET" | "OWNER_EMAIL" | "NEXT_PUBLIC_TURNSTILE_SITE_KEY" | "TURNSTILE_SECRET_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE" | "NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP" | "DATABASE_URL" | "DATABASE_URL_UNPOOLED" | "NEON_BRANCH" | "NEON_BRANCH_ID" | "NEON_FUNCTION_HOST_SUFFIX" | "AUTH_SECRET" | "NEXT_PUBLIC_TURNSTILE_SITE_KEY" | "TURNSTILE_SECRET_KEY">> {}
 }
 declare module "*.txt" {
 	const value: string;
