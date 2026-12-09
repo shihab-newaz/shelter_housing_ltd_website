@@ -15,8 +15,11 @@ export default async function AdminPanelLayout({ children }: { children: ReactNo
       <header className="border-b bg-background">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
           <Link href="/admin" className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={logo} alt="" className="h-8 w-auto" />
+            {/* The logo is white: it sits on the brand green, as in the site's navbar. */}
+            <span className="rounded-md bg-primary px-3 py-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={logo} alt="" className="h-8 w-auto" />
+            </span>
             <span className="font-display text-lg font-semibold">Admin</span>
           </Link>
           <AdminNav role={session.role} />

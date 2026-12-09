@@ -12,8 +12,11 @@ export default async function SignInPage() {
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm rounded-lg border bg-background p-8 shadow-card">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt="Shelter Housing Ltd" className="mx-auto h-14 w-auto" />
+        {/* The logo is white: it sits on the brand green, as in the site's navbar. */}
+        <div className="-mx-8 -mt-8 rounded-t-lg bg-primary px-8 py-6">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logo} alt="Shelter Housing Ltd" className="mx-auto h-14 w-auto" />
+        </div>
         <h1 className="mt-6 text-center font-display text-2xl font-semibold">Admin sign-in</h1>
         <SignInForm />
       </div>
