@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { addAdminSchema, changeRoleSchema } from "@/lib/admin-access";
+import type { Actor } from "@/server/auth/actor";
 import type { Database } from "@/server/db";
 import { admins, sessions, users, type AdminRole } from "@/server/db/schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
@@ -87,11 +88,7 @@ export async function checkSessionUser(deps: AdminsDeps, userId: string): Promis
 // Allowlist management: Owners only.
 // ---------------------------------------------------------------------------
 
-/** Who is acting: the signed-in admin. */
-export interface Actor {
-  email: string;
-  role: AdminRole;
-}
+export type { Actor };
 
 export interface AllowlistEntry {
   email: string;

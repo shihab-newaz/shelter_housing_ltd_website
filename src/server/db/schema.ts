@@ -12,8 +12,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const PROJECT_STATUSES = ["ongoing", "completed", "upcoming"] as const;
-export type ProjectStatusValue = (typeof PROJECT_STATUSES)[number];
+import { PROJECT_STATUSES, type ProjectStatusValue } from "@/lib/project-status";
+
+export { PROJECT_STATUSES, type ProjectStatusValue };
 
 export const projectStatus = pgEnum("project_status", PROJECT_STATUSES);
 
@@ -39,6 +40,8 @@ export const projects = pgTable("projects", {
   fullAddress: text("full_address"),
   /** R2 object key of the brochure PDF. */
   brochureKey: text("brochure_key"),
+  /** Set on the first publish; from then on the slug (the public URL) is locked. */
+  firstPublishedAt: timestamp("first_published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -207,3 +210,35 @@ export const inquiries = pgTable(
 );
 
 export type InquiryRow = typeof inquiries.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Audit log: append-only (a trigger in migration 0005 refuses UPDATE/DELETE).
+// ---------------------------------------------------------------------------
+
+export const AUDIT_ACTIONS = ["create", "update", "publish", "unpublish", "reorder", "delete"] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+export const auditAction = pgEnum("audit_action", AUDIT_ACTIONS);
+
+export const AUDIT_ENTITIES = ["project", "testimonial"] as const;
+export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
+export const auditEntity = pgEnum("audit_entity", AUDIT_ENTITIES);
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    actorEmail: text("actor_email").notNull(),
+    action: auditAction("action").notNull(),
+    entityType: auditEntity("entity_type").notNull(),
+    /** Null for actions on the whole list, such as reordering. */
+    entityId: uuid("entity_id"),
+    /** The entity's title at the time, so entries stay readable after a delete. */
+    entityLabel: text("entity_label").notNull(),
+    /** For updates: the fields that changed. */
+    changedFields: text("changed_fields").array(),
+  },
+  (table) => [index("audit_log_at").on(table.at.desc())],
+);
+
+export type AuditRow = typeof auditLog.$inferSelect;
