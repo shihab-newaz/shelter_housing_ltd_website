@@ -46,6 +46,8 @@ describe("submitInquiry", () => {
     expect(sent[0].subject).toBe("New inquiry from Ayesha Rahman");
     expect(sent[0].replyTo).toEqual({ email: "ayesha@example.com", name: "Ayesha Rahman" });
     expect(sent[0].text).toContain("Shelter Valencia");
+    expect(sent[0].text).toContain(`https://www.shelterhousinglimited.com/admin/inquiries/${rows[0].id}`);
+    expect(sent[0].html).toContain(`/admin/inquiries/${rows[0].id}`);
   });
 
   it("keeps the inquiry when the email fails, with the flag left false", async () => {
