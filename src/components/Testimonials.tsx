@@ -5,12 +5,20 @@ import { Quote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { testimonials } from "@/constants/testimonials";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const Testimonials = () => {
-  const [activeIndex, setActiveIndex] = useState(0);
+export interface TestimonialView {
+  id: string;
+  quote: string;
+  author: string;
+  role: string | null;
+}
+
+/** Published testimonials from the database, in display order. Renders nothing when there are none. */
+const Testimonials = ({ testimonials }: { testimonials: TestimonialView[] }) => {
+  const [selectedIndex, setActiveIndex] = useState(0);
+  const activeIndex = testimonials.length ? selectedIndex % testimonials.length : 0;
   const sectionRef = useRef<HTMLDivElement>(null);
   const quoteRef = useRef<HTMLDivElement>(null);
 
@@ -43,12 +51,15 @@ const Testimonials = () => {
     }
 
     // Auto-rotate testimonials
+    if (testimonials.length < 2) return;
     const interval = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % testimonials.length);
     }, 6000);
 
     return () => clearInterval(interval);
   }, [activeIndex, testimonials.length]);
+
+  if (testimonials.length === 0) return null;
 
   return (
     <section ref={sectionRef} className="py-12 sm:py-16 lg:py-20 xl:py-24 bg-muted">
@@ -78,9 +89,9 @@ const Testimonials = () => {
 
           {/* Dots Navigation */}
           <div className="flex items-center justify-center gap-4 sm:gap-3 mt-8 sm:mt-10 lg:mt-12">
-            {testimonials.map((_, index) => (
+            {testimonials.length > 1 && testimonials.map((testimonial, index) => (
               <button
-                key={index}
+                key={testimonial.id}
                 onClick={() => setActiveIndex(index)}
                 className={cn(
                   "h-4 sm:h-3 rounded-full transition-all duration-300 touch-feedback",

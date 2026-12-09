@@ -213,6 +213,29 @@ export const inquiries = pgTable(
 export type InquiryRow = typeof inquiries.$inferSelect;
 
 // ---------------------------------------------------------------------------
+// Testimonials (ADR 0006): same published / order controls as projects.
+// ---------------------------------------------------------------------------
+
+export const testimonials = pgTable(
+  "testimonials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quote: text("quote").notNull(),
+    author: text("author").notNull(),
+    /** e.g. "Bashundhara Residency Owner". */
+    role: text("role"),
+    published: boolean("published").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // The same person can't have the exact same quote twice (also makes the seed re-runnable).
+  (table) => [uniqueIndex("testimonials_author_quote").on(table.author, table.quote)],
+);
+
+export type TestimonialRow = typeof testimonials.$inferSelect;
+
+// ---------------------------------------------------------------------------
 // Audit log: append-only (a trigger in migration 0005 refuses UPDATE/DELETE).
 // ---------------------------------------------------------------------------
 
