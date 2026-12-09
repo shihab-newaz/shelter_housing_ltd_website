@@ -20,7 +20,6 @@
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts"
   },
   "dependencies": {
-    "@auth/drizzle-adapter": "^1.11.3",
     "@neon/config": "^1.14.18",
     "@neon/env": "^2.1.21",
     "@neondatabase/serverless": "^1.2.2",
@@ -29,6 +28,7 @@
     "@radix-ui/react-toast": "^1.2.14",
     "@radix-ui/react-tooltip": "^1.2.7",
     "@tabler/icons-react": "^3.35.0",
+    "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
@@ -36,7 +36,6 @@
     "lucide-react": "^0.462.0",
     "motion": "^12.23.25",
     "next": "^16.5.1",
-    "next-auth": "^5.0.0-beta.32",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { logo } from "@/assets/Logo";
 import { Button } from "@/components/ui/button";
+import { NOT_ALLOWED } from "@/server/auth/better-auth";
 import { getAdminSession } from "@/server/auth/session";
 import { signInWithGoogle } from "../actions";
 
 export const metadata: Metadata = { title: "Sign in" };
 
+/** `?error=` codes from Better Auth's Google callback and from `signInWithGoogle`. */
 const ERRORS: Record<string, string> = {
-  AccessDenied: "This Google account doesn't have access. Ask an Owner to add your email.",
-  Configuration: "Sign-in isn't set up correctly on the server. Tell the site's developer.",
+  [NOT_ALLOWED]: "This Google account doesn't have access. Ask an Owner to add your email.",
+  configuration: "Sign-in isn't set up correctly on the server. Tell the site's developer.",
+  // Google sends this when you cancel on its consent screen.
+  access_denied: "Sign-in was cancelled.",
 };
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {

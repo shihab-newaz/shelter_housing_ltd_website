@@ -6,7 +6,6 @@ import {
   integer,
   pgEnum,
   pgTable,
-  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -70,58 +69,92 @@ export type NewProjectRow = typeof projects.$inferInsert;
 export type ProjectImageRow = typeof projectImages.$inferSelect;
 
 // ---------------------------------------------------------------------------
-// Auth.js (Drizzle adapter). Column keys must match what the adapter expects;
-// the SQL names are ours.
+// Better Auth (Drizzle adapter with `usePlural`). Property names are the ones
+// Better Auth expects; the SQL names are ours. Better Auth compares this shape
+// with its own when it starts.
 // ---------------------------------------------------------------------------
 
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/** People who have signed in with Google. Only verified, allowlisted emails ever get a row. */
 export const users = pgTable("users", {
-  id: text("id")
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  name: text("name"),
-  email: text("email").unique(),
-  emailVerified: timestamp("email_verified", { mode: "date", withTimezone: true }),
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** Lowercase: Better Auth lowercases emails before storing them. */
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
-export const accounts = pgTable(
-  "accounts",
+/** Database sessions: deleting a row signs that person out on their next request. */
+export const sessions = pgTable(
+  "sessions",
   {
+    id: text("id").primaryKey(),
+    /** The value in the signed session cookie. */
+    token: text("token").notNull().unique(),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    type: text("type").notNull(),
-    provider: text("provider").notNull(),
-    providerAccountId: text("provider_account_id").notNull(),
-    // We store no provider tokens (see the Google provider's `account` option),
-    // but the adapter's table shape includes these columns.
-    refresh_token: text("refresh_token"),
-    access_token: text("access_token"),
-    expires_at: integer("expires_at"),
-    token_type: text("token_type"),
-    scope: text("scope"),
-    id_token: text("id_token"),
-    session_state: text("session_state"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  (table) => [primaryKey({ columns: [table.provider, table.providerAccountId] })],
+  (table) => [index("sessions_user_id_idx").on(table.userId)],
 );
 
-export const sessions = pgTable("sessions", {
-  sessionToken: text("session_token").primaryKey(),
-  userId: text("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expires: timestamp("expires", { mode: "date", withTimezone: true }).notNull(),
-});
-
-export const verificationTokens = pgTable(
-  "verification_tokens",
+/**
+ * Links a user to their Google account. We store no Google tokens (see
+ * src/server/auth/better-auth.ts), but Better Auth's table shape includes the
+ * token columns, and `password` (there is no email/password sign-in).
+ */
+export const accounts = pgTable(
+  "accounts",
   {
-    identifier: text("identifier").notNull(),
-    token: text("token").notNull(),
-    expires: timestamp("expires", { mode: "date", withTimezone: true }).notNull(),
+    id: text("id").primaryKey(),
+    /** Google's stable user id (`sub`). */
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
-  (table) => [primaryKey({ columns: [table.identifier, table.token] })],
+  (table) => [
+    index("accounts_user_id_idx").on(table.userId),
+    uniqueIndex("accounts_provider_id_account_id_idx").on(table.providerId, table.accountId),
+  ],
+);
+
+/** Short-lived values, e.g. the OAuth state while a Google sign-in is in progress. */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("verifications_identifier_idx").on(table.identifier)],
 );
 
 // ---------------------------------------------------------------------------

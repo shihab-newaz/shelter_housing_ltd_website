@@ -1,54 +1,25 @@
-import { DrizzleAdapter } from "@auth/drizzle-adapter";
-import NextAuth, { type DefaultSession } from "next-auth";
-import Google from "next-auth/providers/google";
+import "server-only";
 import { getDb } from "@/server/db";
-import { accounts, sessions, users, verificationTokens, type AdminRole } from "@/server/db/schema";
-import { checkAllowed, getRole } from "@/server/services/admins";
+import { createAuth, type Auth } from "@/server/auth/better-auth";
 
-declare module "next-auth" {
-  interface Session {
-    user: {
-      id: string;
-      /** Null when the user has been removed from the allowlist since signing in. */
-      role: AdminRole | null;
-    } & DefaultSession["user"];
-  }
-}
-
-const DAY = 24 * 60 * 60;
+let cached: { key: string; auth: Auth } | undefined;
 
 /**
- * Auth.js v5: Google only, database sessions in Neon, sign-in limited to the
- * admin allowlist (ADR 0004). Reads AUTH_SECRET, AUTH_GOOGLE_ID,
- * AUTH_GOOGLE_SECRET and OWNER_EMAIL from the environment at request time.
+ * The app's Better Auth instance. Created on first use, because on Workers the
+ * environment (AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET, OWNER_EMAIL,
+ * DATABASE_URL) is only readable while handling a request.
  */
-export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+export function getAuth(): Auth {
+  const env = process.env;
+  const secret = env.AUTH_SECRET;
+  if (!secret) {
+    throw new Error("AUTH_SECRET is not set. Add it to .env (next dev) and .dev.vars (preview), or as a Worker secret.");
+  }
   const db = getDb();
-  return {
-    adapter: DrizzleAdapter(db, {
-      usersTable: users,
-      accountsTable: accounts,
-      sessionsTable: sessions,
-      verificationTokensTable: verificationTokens,
-    }),
-    providers: [
-      Google({
-        // We only need to know who signed in: don't store Google's tokens.
-        account: () => ({}),
-      }),
-    ],
-    session: { strategy: "database", maxAge: 7 * DAY, updateAge: DAY },
-    trustHost: true,
-    pages: { signIn: "/admin/sign-in", error: "/admin/sign-in" },
-    callbacks: {
-      async signIn({ account, profile }) {
-        if (account?.provider !== "google" || profile?.email_verified !== true) return false;
-        const decision = await checkAllowed({ db, bootstrapOwnerEmail: process.env.OWNER_EMAIL }, profile.email);
-        return decision.allowed;
-      },
-      async session({ session, user }) {
-        return { ...session, user: { ...session.user, id: user.id, role: await getRole({ db }, user.email) } };
-      },
-    },
-  };
-});
+  const google = { clientId: env.AUTH_GOOGLE_ID ?? "", clientSecret: env.AUTH_GOOGLE_SECRET ?? "" };
+  const key = [env.DATABASE_URL, secret, google.clientId, google.clientSecret, env.OWNER_EMAIL].join("\n");
+  if (cached?.key !== key) {
+    cached = { key, auth: createAuth({ db, secret, google, ownerEmail: env.OWNER_EMAIL }) };
+  }
+  return cached.auth;
+}
