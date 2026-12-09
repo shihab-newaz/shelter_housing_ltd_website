@@ -1,6 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { addAdminSchema, changeRoleSchema } from "@/lib/admin-access";
 import type { Database } from "@/server/db";
-import { admins, type AdminRole } from "@/server/db/schema";
+import { admins, sessions, users, type AdminRole } from "@/server/db/schema";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 
 export interface AdminsDeps {
   db: Database;
@@ -48,4 +50,117 @@ export async function checkAllowed(deps: AdminsDeps, email: string | null | unde
 
   await deps.db.insert(admins).values({ email: normalized, role: "owner", addedBy: null }).onConflictDoNothing();
   return { allowed: true, role: "owner" };
+}
+
+// ---------------------------------------------------------------------------
+// Allowlist management: Owners only.
+// ---------------------------------------------------------------------------
+
+/** Who is acting: the signed-in admin. */
+export interface Actor {
+  email: string;
+  role: AdminRole;
+}
+
+export interface AllowlistEntry {
+  email: string;
+  role: AdminRole;
+  addedBy: string | null;
+  addedAt: Date;
+  /** From their Google profile, once they have signed in. */
+  name: string | null;
+  image: string | null;
+}
+
+const LAST_OWNER = "There must always be at least one Owner. Make someone else an Owner first.";
+
+function requireOwner(actor: Actor) {
+  if (actor.role !== "owner") throw new ForbiddenError("Only Owners can manage who has access.");
+}
+
+/**
+ * True while there is more than one Owner. The owner rows are locked, so two
+ * Owners demoting or removing each other at the same moment can't both succeed.
+ */
+const otherOwnersRemain = sql`(select count(*) from (select 1 from ${admins} where ${admins.role} = 'owner' for update) as owners) > 1`;
+
+export async function listAdmins({ db }: Pick<AdminsDeps, "db">, actor: Actor): Promise<AllowlistEntry[]> {
+  requireOwner(actor);
+  return db
+    .select({
+      email: admins.email,
+      role: admins.role,
+      addedBy: admins.addedBy,
+      addedAt: admins.addedAt,
+      name: users.name,
+      image: users.image,
+    })
+    .from(admins)
+    .leftJoin(users, eq(sql`lower(${users.email})`, admins.email))
+    .orderBy(desc(sql`${admins.role} = 'owner'`), asc(admins.email));
+}
+
+export async function addAdmin({ db }: Pick<AdminsDeps, "db">, actor: Actor, input: unknown): Promise<void> {
+  requireOwner(actor);
+  const parsed = addAdminSchema.safeParse(input);
+  if (!parsed.success) throw new ValidationError(fieldErrorsOf(parsed.error.issues));
+
+  const { email, role } = parsed.data as { email: string; role: AdminRole };
+  const inserted = await db
+    .insert(admins)
+    .values({ email, role, addedBy: normalizeEmail(actor.email) })
+    .onConflictDoNothing()
+    .returning({ email: admins.email });
+  if (inserted.length === 0) throw new ConflictError(`${email} already has access.`);
+}
+
+export async function changeRole(
+  { db }: Pick<AdminsDeps, "db">,
+  actor: Actor,
+  email: string,
+  input: unknown,
+): Promise<void> {
+  requireOwner(actor);
+  const parsed = changeRoleSchema.safeParse(input);
+  if (!parsed.success) throw new ValidationError(fieldErrorsOf(parsed.error.issues));
+  const role = parsed.data.role as AdminRole;
+  const target = normalizeEmail(email);
+
+  const updated = await db
+    .update(admins)
+    .set({ role })
+    .where(and(eq(admins.email, target), or(eq(admins.role, role), ne(admins.role, "owner"), otherOwnersRemain)))
+    .returning({ email: admins.email });
+  if (updated.length === 0) await explainNoChange(db, target);
+}
+
+/** Removes someone from the allowlist and ends their sessions immediately. */
+export async function removeAdmin({ db }: Pick<AdminsDeps, "db">, actor: Actor, email: string): Promise<void> {
+  requireOwner(actor);
+  const target = normalizeEmail(email);
+
+  const deleted = await db
+    .delete(admins)
+    .where(and(eq(admins.email, target), or(ne(admins.role, "owner"), otherOwnersRemain)))
+    .returning({ email: admins.email });
+  if (deleted.length === 0) await explainNoChange(db, target);
+
+  const accounts = db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, target));
+  await db.delete(sessions).where(inArray(sessions.userId, accounts));
+}
+
+/** An update or delete matched nothing: either nobody has that email, or they are the last Owner. */
+async function explainNoChange(db: Database, email: string): Promise<never> {
+  const [row] = await db.select({ email: admins.email }).from(admins).where(eq(admins.email, email)).limit(1);
+  if (!row) throw new NotFoundError(`${email} isn't on the list.`);
+  throw new ConflictError(LAST_OWNER);
+}
+
+function fieldErrorsOf(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const issue of issues) {
+    const field = String(issue.path[0] ?? "form");
+    errors[field] ??= issue.message;
+  }
+  return errors;
 }

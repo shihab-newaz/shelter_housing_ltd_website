@@ -13,7 +13,10 @@ interface NavItem {
 }
 
 // Sections are added here as they are built.
-const ITEMS: NavItem[] = [{ href: "/admin", label: "Overview", role: "admin" }];
+const ITEMS: NavItem[] = [
+  { href: "/admin", label: "Overview", role: "admin" },
+  { href: "/admin/team", label: "Team", role: "owner" },
+];
 
 export function AdminNav({ role }: { role: AdminRole }) {
   const pathname = usePathname();
