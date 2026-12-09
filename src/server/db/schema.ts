@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -146,3 +147,30 @@ export const admins = pgTable(
 );
 
 export type AdminRow = typeof admins.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Contact-form inquiries (ADR 0005).
+// ---------------------------------------------------------------------------
+
+export const INQUIRY_STATUSES = ["new", "contacted", "closed"] as const;
+export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+
+export const inquiryStatus = pgEnum("inquiry_status", INQUIRY_STATUSES);
+
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    message: text("message").notNull(),
+    status: inquiryStatus("status").notNull().default("new"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    /** True once the notification email to the company inbox was accepted for delivery. */
+    notificationSent: boolean("notification_sent").notNull().default(false),
+  },
+  (table) => [index("inquiries_status_received_at").on(table.status, table.receivedAt.desc())],
+);
+
+export type InquiryRow = typeof inquiries.$inferSelect;

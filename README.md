@@ -10,7 +10,7 @@ This is the official website for Shelter Housing Ltd., featuring:
 - **About Section** highlighting company values and expertise
 - **Why Choose Us** section with key differentiators
 - **Testimonials** from satisfied clients
-- **Contact Form** with EmailJS integration
+- **Contact Form** that stores inquiries in the database and emails the company inbox
 - **Responsive Design** optimized for all devices
 
 ## Tech Stack
@@ -22,7 +22,8 @@ This is the official website for Shelter Housing Ltd., featuring:
 - **Lucide** / **Tabler** icons
 - **Neon Postgres** with **Drizzle ORM** (migrations in `drizzle/`)
 - **Cloudflare R2** for project images and brochures, served through `/media`
-- **EmailJS** for the contact form (to be replaced by an API route, see `docs/adr/0005-contact-form-api-route.md`)
+- **Cloudflare Email Service** for inquiry notifications and **Turnstile** against spam (`POST /api/inquiries`)
+- **Auth.js** (Google, allowlist) for the admin panel at `/admin`
 - **Vitest** for tests
 
 Architecture decisions are recorded in [`docs/adr/`](docs/adr/).
@@ -59,14 +60,15 @@ The app runs at `http://localhost:3000`.
 
 ## Environment Variables
 
-See `.env.example`. All current variables are `NEXT_PUBLIC_*`, so they are **inlined at build time**: they must be present in `.env` (or the build environment) when running `build`, `preview` or `deploy`.
+See `.env.example`. `NEXT_PUBLIC_*` variables are **inlined at build time**: they must be present in `.env` (or the build environment) when running `build`, `preview` or `deploy`. The others are read at runtime: `.env` for `next dev` and `npm run preview`, Worker secrets in production.
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_EMAILJS_SERVICE_ID`, `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID`, `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | Contact form (EmailJS) |
 | `NEXT_PUBLIC_CLOUDINARY_VIDEO_MOBILE`, `NEXT_PUBLIC_CLOUDINARY_VIDEO_DESKTOP` | Hero background video URLs |
-
-| `DATABASE_URL` | Neon connection string. Read at runtime: `.env` for `next dev`, `.dev.vars` for `npm run preview`, a Worker secret in production |
+| `DATABASE_URL` | Neon connection string (pooled) |
+| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Admin sign-in (Auth.js + Google OAuth) |
+| `OWNER_EMAIL` | The first Owner, used only while the allowlist has no Owner |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Contact-form spam check. Use Cloudflare's test keys locally (see `.env.example`) |
 | `NEXT_PUBLIC_MEDIA_BASE_URL` | Optional. Base URL for R2 media; defaults to the `/media` route |
 
 ### First-time database setup
@@ -76,7 +78,9 @@ npm run db:migrate   # create tables in Neon
 npm run db:seed      # projects -> Neon, images -> local R2 (wrangler dev reads .wrangler/state)
 ```
 
-The EmailJS template uses `{{name}}`, `{{email}}`, `{{phone}}`, `{{message}}` and `{{time}}`.
+### Contact-form email
+
+Notifications go from `noreply@shelterhousinglimited.com` to `shelterhousinglimited@gmail.com` through the `EMAIL` binding in `wrangler.jsonc`. Locally, sends are simulated and logged. In production, the domain must be onboarded to Cloudflare Email Sending, and on the Workers Free plan the Gmail address must be a verified destination.
 
 ## Project Structure
 
@@ -87,7 +91,7 @@ src/
 ├── components/      # Page sections and shadcn/ui components
 ├── constants/       # Site content and configuration
 ├── hooks/           # Custom React hooks
-├── lib/             # Utilities, site metadata, media URLs, EmailJS service
+├── lib/             # Utilities, site metadata, media URLs, inquiry validation
 ├── server/          # db (Drizzle schema + client), services (business rules), seed
 └── types/           # TypeScript types
 public/              # Static files (favicons, manifest, robots, sitemap, brochures)
