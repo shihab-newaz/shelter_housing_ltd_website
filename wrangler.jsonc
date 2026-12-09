@@ -28,6 +28,15 @@
       "database_id": "98810433-d61a-4b82-ac7c-5ec1e988f175"
     }
   ],
+  "send_email": [
+    {
+      // Cloudflare Email Service: contact-form notifications to the company inbox.
+      // Locally, sends are simulated and logged; nothing is delivered.
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["noreply@shelterhousinglimited.com"],
+      "allowed_destination_addresses": ["shelterhousinglimited@gmail.com"]
+    }
+  ],
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
