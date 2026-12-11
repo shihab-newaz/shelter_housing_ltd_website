@@ -149,6 +149,69 @@ describe("POST /api/inquiries", () => {
     expect((await post(valid)).status).toBe(201);
   });
 
+  it("returns the same receipt when a saved inquiry is retried with a fresh captcha token", async () => {
+    const requestId = crypto.randomUUID();
+    const tokens = new Set(["token-ok", "token-new"]);
+    const verify = vi.fn(async (token: string) => tokens.delete(token));
+    deps.captcha = { verify };
+
+    const original = await post({ ...valid, requestId });
+    const retry = await post({ ...valid, requestId, turnstileToken: "token-new" });
+
+    expect(original.status).toBe(201);
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual(await original.json());
+    expect(verify.mock.calls).toEqual([["token-ok", null], ["token-new", null]]);
+    expect({ rows: (await db.select().from(inquiries)).length, notifications: sent.length }).toEqual({
+      rows: 1,
+      notifications: 1,
+    });
+  });
+
+  it("keeps one inquiry when concurrent retries overlap with a failed notification", async () => {
+    const requestId = crypto.randomUUID();
+    deps.captcha = { verify: async (token) => token === "token-ok" || token === "token-new" };
+    const send = vi.fn(async () => {
+      throw new Error("Delivery failed");
+    });
+    deps.mailer = { send };
+
+    const [original, retry] = await Promise.all([
+      post({ ...valid, requestId, phone: "" }),
+      post({ ...valid, requestId, phone: "   ", turnstileToken: "token-new" }),
+    ]);
+
+    expect([original.status, retry.status]).toEqual([201, 201]);
+    const rows = await db.select().from(inquiries);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ phone: null, status: "new", notificationSent: false });
+    expect(send).toHaveBeenCalledOnce();
+    expect(deps.logger.error).toHaveBeenCalledOnce();
+  });
+
+  it("checks captcha on replay and refuses to reuse an ID for a different inquiry", async () => {
+    const requestId = crypto.randomUUID();
+    const original = await post({ ...valid, requestId });
+    const rejectedCaptcha = await post({ ...valid, requestId, turnstileToken: "rejected" });
+    const conflict = await post({ ...valid, requestId, message: "This is a different inquiry." });
+
+    expect([original.status, rejectedCaptcha.status, conflict.status]).toEqual([201, 403, 400]);
+    expect(await db.select().from(inquiries)).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("accepts new request IDs and remains compatible with callers without an ID", async () => {
+    const invalid = await post({ ...valid, requestId: "invalid" });
+    const first = await post({ ...valid, requestId: crypto.randomUUID() });
+    const second = await post({ ...valid, requestId: crypto.randomUUID() });
+    const legacy = await post(valid);
+    const repeatedLegacy = await post(valid);
+
+    expect([invalid.status, first.status, second.status, legacy.status, repeatedLegacy.status]).toEqual([400, 201, 201, 201, 201]);
+    expect(await db.select().from(inquiries)).toHaveLength(4);
+    expect(sent).toHaveLength(4);
+  });
+
   it("returns 201 for a filled honeypot", async () => {
     expect((await post({ ...valid, website: "spam" })).status).toBe(201);
   });

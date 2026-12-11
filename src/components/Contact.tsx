@@ -27,6 +27,7 @@ const Contact = () => {
   const [honeypot, setHoneypot] = useState("");
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileRef = useRef<TurnstileHandle>(null);
+  const requestIdRef = useRef<string | null>(null);
   const { toast } = useToast();
   const sectionRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -82,10 +83,12 @@ const Contact = () => {
     setErrors({});
 
     try {
+      // Keep the request ID if the server's response was lost.
+      const requestId = (requestIdRef.current ??= crypto.randomUUID());
       const response = await fetch("/api/inquiries", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...formData, turnstileToken, [HONEYPOT_FIELD]: honeypot }),
+        body: JSON.stringify({ ...formData, requestId, turnstileToken, [HONEYPOT_FIELD]: honeypot }),
       });
       const result = (await response.json().catch(() => ({}))) as {
         message?: string;
@@ -94,6 +97,7 @@ const Contact = () => {
       };
 
       if (response.ok) {
+        requestIdRef.current = null;
         toast({
           title: "Message Sent!",
           description: result.message ?? "Thank you! We'll be in touch soon.",
@@ -109,8 +113,8 @@ const Contact = () => {
       }
     } catch {
       toast({
-        title: "Message not sent",
-        description: "We couldn't reach the server. Check your connection and try again.",
+        title: "Couldn't confirm receipt",
+        description: "Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
@@ -121,6 +125,7 @@ const Contact = () => {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    requestIdRef.current = null;
     setFormData((prev) => ({
       ...prev,
       [e.target.name]: e.target.value,

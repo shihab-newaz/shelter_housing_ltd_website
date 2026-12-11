@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import type { Database } from "@/server/db";
 import { inquiries } from "@/server/db/schema";
 import { HONEYPOT_FIELD, validateInquiry, type InquiryFieldErrors, type InquiryInput } from "@/lib/inquiry";
@@ -36,7 +37,9 @@ export interface InquiriesDeps {
 export type SubmitResult =
   | { ok: true }
   | { ok: false; reason: "invalid"; fieldErrors: InquiryFieldErrors }
-  | { ok: false; reason: "captcha" };
+  | { ok: false; reason: "captcha" | "invalid-request-id" | "request-conflict" };
+
+const requestIdSchema = z.uuidv4().optional();
 
 /**
  * Handles a contact-form submission: honeypot, validation, captcha, store,
@@ -56,11 +59,39 @@ export async function submitInquiry(
   const validation = validateInquiry(fields);
   if (validation.success === false) return { ok: false, reason: "invalid", fieldErrors: validation.fieldErrors };
 
+  const request = requestIdSchema.safeParse(fields.requestId);
+  if (!request.success) return { ok: false, reason: "invalid-request-id" };
+
   const token = typeof fields.turnstileToken === "string" ? fields.turnstileToken : "";
   if (!token || !(await deps.captcha.verify(token, remoteIp))) return { ok: false, reason: "captcha" };
 
   const input = validation.data;
-  const [stored] = await deps.db.insert(inquiries).values(input).returning({ id: inquiries.id, receivedAt: inquiries.receivedAt });
+  const requestId = request.data;
+  const [stored] = await deps.db
+    .insert(inquiries)
+    .values({ ...input, requestId })
+    .onConflictDoNothing({ target: inquiries.requestId })
+    .returning({ id: inquiries.id, receivedAt: inquiries.receivedAt });
+
+  if (!stored) {
+    if (!requestId) throw new Error("Inquiry insert returned no row");
+    const [original] = await deps.db
+      .select({ name: inquiries.name, email: inquiries.email, phone: inquiries.phone, message: inquiries.message })
+      .from(inquiries)
+      .where(eq(inquiries.requestId, requestId))
+      .limit(1);
+
+    if (
+      original &&
+      original.name === input.name &&
+      original.email === input.email &&
+      original.phone === input.phone &&
+      original.message === input.message
+    ) {
+      return { ok: true };
+    }
+    return { ok: false, reason: "request-conflict" };
+  }
 
   try {
     await deps.mailer.send(notificationEmail(input, stored.receivedAt, `${SITE_URL}/admin/inquiries/${stored.id}`));
