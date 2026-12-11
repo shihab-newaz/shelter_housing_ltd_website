@@ -1,14 +1,19 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { contactInfo } from "@/constants/contacts";
-import { sendContactEmail, isValidEmail, isValidPhone, initEmailJS } from "@/lib/emailService";
+import { HONEYPOT_FIELD, validateInquiry, type InquiryFieldErrors } from "@/lib/inquiry";
+import { TurnstileWidget, type TurnstileHandle } from "@/components/TurnstileWidget";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import gsap from "gsap";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
 const Contact = () => {
   const [formData, setFormData] = useState({
@@ -18,14 +23,15 @@ const Contact = () => {
     message: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<InquiryFieldErrors>({});
+  const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
   const { toast } = useToast();
   const sectionRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    initEmailJS();
-
     if (sectionRef.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       gsap.fromTo(
         formRef.current?.querySelectorAll("input, textarea, button") || [],
@@ -46,30 +52,9 @@ const Contact = () => {
   }, []);
 
   const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!formData.name.trim()) {
-      newErrors.name = "Name is required";
-    }
-
-    if (!formData.email.trim()) {
-      newErrors.email = "Email is required";
-    } else if (!isValidEmail(formData.email)) {
-      newErrors.email = "Please enter a valid email address";
-    }
-
-    if (formData.phone && !isValidPhone(formData.phone)) {
-      newErrors.phone = "Please enter a valid phone number";
-    }
-
-    if (!formData.message.trim()) {
-      newErrors.message = "Message is required";
-    } else if (formData.message.trim().length < 10) {
-      newErrors.message = "Message must be at least 10 characters";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const result = validateInquiry(formData);
+    setErrors("fieldErrors" in result ? result.fieldErrors : {});
+    return result.success;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -84,32 +69,53 @@ const Contact = () => {
       return;
     }
 
+    if (!turnstileToken) {
+      toast({
+        title: "One moment",
+        description: "We're checking that you're human. Please try again in a few seconds.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setErrors({});
 
     try {
-      const response = await sendContactEmail(formData);
+      const response = await fetch("/api/inquiries", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...formData, turnstileToken, [HONEYPOT_FIELD]: honeypot }),
+      });
+      const result = (await response.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+        fieldErrors?: InquiryFieldErrors;
+      };
 
-      if (response.success) {
+      if (response.ok) {
         toast({
           title: "Message Sent!",
-          description: response.message,
+          description: result.message ?? "Thank you! We'll be in touch soon.",
         });
         setFormData({ name: "", email: "", phone: "", message: "" });
       } else {
+        if (result.fieldErrors) setErrors(result.fieldErrors);
         toast({
-          title: "Error",
-          description: response.message,
+          title: "Message not sent",
+          description: result.error ?? "Something went wrong. Please try again, or call us.",
           variant: "destructive",
         });
       }
-    } catch (error) {
+    } catch {
       toast({
-        title: "Error",
-        description: "An unexpected error occurred. Please try again.",
+        title: "Message not sent",
+        description: "We couldn't reach the server. Check your connection and try again.",
         variant: "destructive",
       });
     } finally {
+      // Turnstile tokens are single-use: get a fresh one for the next submission.
+      turnstileRef.current?.reset();
       setIsSubmitting(false);
     }
   };
@@ -131,7 +137,7 @@ const Contact = () => {
               Get In Touch
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Have a question or ready to start your journey with us? We'd love to hear from you.
+              Have a question or ready to start your journey with us? We&apos;d love to hear from you.
             </p>
           </div>
 
@@ -237,6 +243,22 @@ const Contact = () => {
                   <p className="text-sm text-red-500">{errors.message}</p>
                 )}
               </div>
+
+              {/* Honeypot: hidden from people and screen readers; bots tend to fill it in. */}
+              <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
+                <label htmlFor={HONEYPOT_FIELD}>Website</label>
+                <input
+                  id={HONEYPOT_FIELD}
+                  name={HONEYPOT_FIELD}
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
+              <TurnstileWidget ref={turnstileRef} siteKey={TURNSTILE_SITE_KEY} onToken={setTurnstileToken} />
 
               <Button
                 type="submit"

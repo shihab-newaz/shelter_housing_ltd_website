@@ -1,3 +1,5 @@
+"use client";
+
 import { Phone } from "lucide-react";
 import { socialLinks } from "@/constants/footer";
 import { PHONE_NUMBER_MAIN } from "@/constants/contacts";

@@ -1,14 +1,24 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
 import { Quote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { testimonials } from "@/constants/testimonials";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const Testimonials = () => {
-  const [activeIndex, setActiveIndex] = useState(0);
+export interface TestimonialView {
+  id: string;
+  quote: string;
+  author: string;
+  role: string | null;
+}
+
+/** Published testimonials from the database, in display order. Renders nothing when there are none. */
+const Testimonials = ({ testimonials }: { testimonials: TestimonialView[] }) => {
+  const [selectedIndex, setActiveIndex] = useState(0);
+  const activeIndex = testimonials.length ? selectedIndex % testimonials.length : 0;
   const sectionRef = useRef<HTMLDivElement>(null);
   const quoteRef = useRef<HTMLDivElement>(null);
 
@@ -41,12 +51,15 @@ const Testimonials = () => {
     }
 
     // Auto-rotate testimonials
+    if (testimonials.length < 2) return;
     const interval = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % testimonials.length);
     }, 6000);
 
     return () => clearInterval(interval);
   }, [activeIndex, testimonials.length]);
+
+  if (testimonials.length === 0) return null;
 
   return (
     <section ref={sectionRef} className="py-12 sm:py-16 lg:py-20 xl:py-24 bg-muted">
@@ -61,7 +74,7 @@ const Testimonials = () => {
             <Quote className="w-10 h-10 sm:w-12 sm:h-12 lg:w-16 lg:h-16 text-sage/20 absolute -top-4 sm:-top-6 lg:-top-8 left-1/2 -translate-x-1/2" />
             
             <blockquote className="text-lg sm:text-xl md:text-2xl lg:text-3xl text-primary font-medium mb-6 sm:mb-8 leading-relaxed italic pt-4 sm:pt-0">
-              "{testimonials[activeIndex].quote}"
+              &quot;{testimonials[activeIndex].quote}&quot;
             </blockquote>
 
             <div className="space-y-2">
@@ -76,9 +89,9 @@ const Testimonials = () => {
 
           {/* Dots Navigation */}
           <div className="flex items-center justify-center gap-4 sm:gap-3 mt-8 sm:mt-10 lg:mt-12">
-            {testimonials.map((_, index) => (
+            {testimonials.length > 1 && testimonials.map((testimonial, index) => (
               <button
-                key={index}
+                key={testimonial.id}
                 onClick={() => setActiveIndex(index)}
                 className={cn(
                   "h-4 sm:h-3 rounded-full transition-all duration-300 touch-feedback",

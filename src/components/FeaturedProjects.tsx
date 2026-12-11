@@ -1,12 +1,13 @@
+"use client";
+
 import { useState } from "react";
 import { Carousel, Card } from "@/components/ui/apple-cards-carousel";
-import { projects } from "@/constants/projects";
 import { projectFilters } from "@/constants/projectFilters";
 import { ProjectStatus, Project } from "@/types/project";
 import ProjectDetailsContent from "@/components/ProjectDetailsContent";
 import { cn } from "@/lib/utils";
 
-const FeaturedProjects = () => {
+const FeaturedProjects = ({ projects }: { projects: Project[] }) => {
   const [activeFilter, setActiveFilter] = useState<ProjectStatus>(ProjectStatus.ONGOING);
 
   const filteredProjects = projects.filter(
@@ -19,12 +20,12 @@ const FeaturedProjects = () => {
     category: project.location || "Dhaka",
     content: (
       <div className="bg-neutral-50 dark:bg-neutral-800 p-6 md:p-10 rounded-3xl">
-        <ProjectDetailsContent project={project} />
+        <ProjectDetailsContent project={project} showPageLink />
       </div>
     ),
   }));
 
-  const cardElements = cards.map((card, index) => <Card key={card.src} card={card} index={index} />);
+  const cardElements = cards.map((card, index) => <Card key={filteredProjects[index].id} card={card} index={index} />);
 
   return (
     <section id="projects" className="bg-geometric bg-muted">

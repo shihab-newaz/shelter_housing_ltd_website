@@ -1,3 +1,5 @@
-export { default as logo } from './logo.png';
-export { default as logoMain } from './logo_main.jpg';
+import logoImage from "./logo.png";
+import logoMainImage from "./logo_main.jpg";
 
+export const logo = logoImage.src;
+export const logoMain = logoMainImage.src;

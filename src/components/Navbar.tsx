@@ -1,4 +1,7 @@
+"use client";
+
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,6 +12,7 @@ import { PHONE_NUMBER_MAIN, PHONE_NUMBER_HOTLINE } from "@/constants/contacts";
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -28,6 +32,9 @@ const Navbar = () => {
     if (target) {
       target.scrollIntoView({ behavior: "smooth" });
       setIsMobileMenuOpen(false);
+    } else {
+      // Not on the home page (e.g. a project page): go to the section there.
+      router.push(`/${href}`);
     }
   };
 

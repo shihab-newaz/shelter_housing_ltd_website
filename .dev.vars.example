@@ -1,0 +1,6 @@
+# Secrets for the local Workers runtime (`npm run preview` / `wrangler dev`).
+# Copy to .dev.vars. In production set them with `npx wrangler secret put DATABASE_URL`.
+DATABASE_URL=
+# Admin sign-in (Better Auth, email and password): signs session cookies.
+AUTH_SECRET=
+TURNSTILE_SECRET_KEY=

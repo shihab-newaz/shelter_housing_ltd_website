@@ -12,12 +12,14 @@ import {
     IconX,
     IconMaximize,
 } from "@tabler/icons-react";
+import Image from "next/image";
+import { isMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { useOutsideClick } from "@/hooks/use-outside-click";
 
 interface CarouselProps {
-    items: JSX.Element[];
+    items: React.JSX.Element[];
     initialScroll?: number;
 }
 
@@ -43,13 +45,6 @@ export const Carousel = ({ items, initialScroll = 0 }: CarouselProps) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const shouldCenter = items.length < 4;
 
-    useEffect(() => {
-        if (carouselRef.current) {
-            carouselRef.current.scrollLeft = initialScroll;
-            checkScrollability();
-        }
-    }, [initialScroll]);
-
     const checkScrollability = () => {
         if (carouselRef.current) {
             const { scrollLeft, scrollWidth, clientWidth } = carouselRef.current;
@@ -57,6 +52,13 @@ export const Carousel = ({ items, initialScroll = 0 }: CarouselProps) => {
             setCanScrollRight(scrollLeft < scrollWidth - clientWidth);
         }
     };
+
+    useEffect(() => {
+        if (carouselRef.current) {
+            carouselRef.current.scrollLeft = initialScroll;
+            checkScrollability();
+        }
+    }, [initialScroll]);
 
     const scrollLeft = () => {
         if (carouselRef.current) {
@@ -168,6 +170,15 @@ export const Card = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const { onCardClose, currentIndex } = useContext(CarouselContext);
 
+    const handleOpen = () => {
+        setOpen(true);
+    };
+
+    const handleClose = () => {
+        setOpen(false);
+        onCardClose(index);
+    };
+
     useEffect(() => {
         function onKeyDown(event: KeyboardEvent) {
             if (event.key === "Escape") {
@@ -183,18 +194,10 @@ export const Card = ({
 
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     useOutsideClick(containerRef, () => handleClose());
-
-    const handleOpen = () => {
-        setOpen(true);
-    };
-
-    const handleClose = () => {
-        setOpen(false);
-        onCardClose(index);
-    };
 
     return (
         <>
@@ -279,30 +282,18 @@ export const Card = ({
     );
 };
 
-export const BlurImage = ({
-    height,
-    width,
-    src,
-    className,
-    alt,
-    ...rest
-}: React.ImgHTMLAttributes<HTMLImageElement>) => {
+/** A card photo that fills its (positioned) parent, unblurring once loaded. */
+export const BlurImage = ({ src, className, alt }: { src: string; className?: string; alt?: string }) => {
     const [isLoading, setLoading] = useState(true);
     return (
-        <img
-            className={cn(
-                "h-full w-full transition duration-300",
-                isLoading ? "blur-sm" : "blur-0",
-                className,
-            )}
+        <Image
+            className={cn("transition duration-300", isLoading ? "blur-sm" : "blur-0", className)}
             onLoad={() => setLoading(false)}
             src={src}
-            width={width}
-            height={height}
-            loading="lazy"
-            decoding="async"
             alt={alt ? alt : "Background of a beautiful view"}
-            {...rest}
+            fill
+            sizes="(min-width: 768px) 384px, 90vw"
+            unoptimized={!isMediaUrl(src)}
         />
     );
 };
