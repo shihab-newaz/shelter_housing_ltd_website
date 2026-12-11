@@ -210,6 +210,7 @@ export const inquiries = pgTable(
   "inquiries",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id"),
     name: text("name").notNull(),
     email: text("email").notNull(),
     phone: text("phone"),
@@ -219,7 +220,10 @@ export const inquiries = pgTable(
     /** True once the notification email to the company inbox was accepted for delivery. */
     notificationSent: boolean("notification_sent").notNull().default(false),
   },
-  (table) => [index("inquiries_status_received_at").on(table.status, table.receivedAt.desc())],
+  (table) => [
+    index("inquiries_status_received_at").on(table.status, table.receivedAt.desc()),
+    uniqueIndex("inquiries_request_id_unique").on(table.requestId),
+  ],
 );
 
 export type InquiryRow = typeof inquiries.$inferSelect;
