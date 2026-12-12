@@ -84,8 +84,14 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
 
   const slugPreview = values.slug.trim() || (projectId ? initial.slug : slugify(values.title));
 
+  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    save(false);
+  }
+
+  function save(thenPublish: boolean) {
     const payload = toPayload(values);
     const check = projectInputSchema.safeParse(payload);
     if (!check.success) {
@@ -105,6 +111,17 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         return;
       }
       setErrors({});
+      if (projectId && thenPublish) {
+        const published = await callApi(`/api/admin/projects/${projectId}/publish`, { method: "POST" });
+        if (isFailure(published)) {
+          toast({ title: "Saved, but not published", description: published.error, variant: "destructive" });
+          router.refresh();
+          return;
+        }
+        toast({ title: "Published", description: "It’s live on the site." });
+        router.refresh();
+        return;
+      }
       toast({ title: "Saved", description: published ? "The public page updates within seconds." : undefined });
       if (projectId) {
         setValues((current) => ({ ...current, slug: result.data.slug }));
@@ -117,7 +134,7 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
-      <Section title="Basics">
+      <Section title="Basics" description="Title, link and status shown on project cards">
         <Field label="Title" error={errors.title} required>
           {(id) => <Input id={id} value={values.title} onChange={(e) => set("title", e.target.value)} />}
         </Field>
@@ -147,7 +164,7 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
           {(id) => (
             <select
               id={id}
-              className={cn(selectClass, "h-10 w-full")}
+              className={cn(selectClass, "w-full")}
               value={values.status}
               onChange={(e) => set("status", e.target.value as ProjectStatusValue)}
             >
@@ -170,7 +187,7 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         </label>
       </Section>
 
-      <Section title="Details">
+      <Section title="Details" description="Facts buyers compare">
         <TextField label="Land area" name="landArea" values={values} errors={errors} set={set} placeholder="e.g. 10 Katha" />
         <TextField label="Building height" name="buildingHeight" values={values} errors={errors} set={set} placeholder="e.g. G+14" />
         <TextField label="Floors" name="floors" values={values} errors={errors} set={set} />
@@ -216,19 +233,54 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         </div>
       </Section>
 
-      <Section title="Flat sizes">
+      <Section title="Flat sizes" description="Sizes on offer, in the order they appear">
         <div className="sm:col-span-2">
           <FlatSizesEditor sizes={values.flatSizes} onChange={(sizes) => set("flatSizes", sizes)} error={errors.flatSizes} />
         </div>
       </Section>
 
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : projectId ? "Save changes" : "Create draft"}
-        </Button>
-        <Button type="button" variant="ghost" asChild>
-          <Link href="/admin/projects">Cancel</Link>
-        </Button>
+      <div
+        className={cn(
+          cardClass,
+          "sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-2 px-4 py-3 shadow-elegant",
+        )}
+      >
+        <span role="status" className="text-muted-foreground">
+          {dirty ? "Unsaved changes" : projectId ? "All changes saved" : ""}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          {projectId ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-11"
+              disabled={saving || !dirty}
+              onClick={() => {
+                setValues(initial);
+                setErrors({});
+              }}
+            >
+              Discard
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" className="h-11" asChild>
+              <Link href="/admin/projects">Cancel</Link>
+            </Button>
+          )}
+          <Button
+            type="submit"
+            className="h-11"
+            variant={projectId && !published ? "secondary" : "default"}
+            disabled={saving || (!!projectId && !dirty)}
+          >
+            {saving ? "Saving…" : !projectId ? "Create draft" : published ? "Save changes" : "Save draft"}
+          </Button>
+          {projectId && !published && (
+            <Button type="button" className="h-11" disabled={saving} onClick={() => save(true)}>
+              {dirty ? "Save and publish" : "Publish"}
+            </Button>
+          )}
+        </span>
       </div>
     </form>
   );
@@ -258,13 +310,13 @@ function FlatSizesEditor({ sizes, onChange, error }: { sizes: string[]; onChange
             onChange={(e) => update(index, e.target.value)}
             className="max-w-xs"
           />
-          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" disabled={index === 0} onClick={() => move(index, -1)} aria-label="Move up">
+          <Button type="button" size="icon" variant="secondary" className="h-8 w-8" disabled={index === 0} onClick={() => move(index, -1)} aria-label="Move up">
             <ArrowUp />
           </Button>
           <Button
             type="button"
             size="icon"
-            variant="ghost"
+            variant="secondary"
             className="h-8 w-8"
             disabled={index === sizes.length - 1}
             onClick={() => move(index, 1)}
@@ -272,12 +324,12 @@ function FlatSizesEditor({ sizes, onChange, error }: { sizes: string[]; onChange
           >
             <ArrowDown />
           </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => remove(index)} aria-label="Remove">
+          <Button type="button" size="icon" variant="secondary" className="h-8 w-8" onClick={() => remove(index)} aria-label="Remove">
             <X />
           </Button>
         </div>
       ))}
-      <Button type="button" variant="outline" size="sm" onClick={() => onChange([...sizes, ""])}>
+      <Button type="button" variant="secondary" size="sm" onClick={() => onChange([...sizes, ""])}>
         <Plus /> Add a flat size
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -285,12 +337,15 @@ function FlatSizesEditor({ sizes, onChange, error }: { sizes: string[]; onChange
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <fieldset className={cn(cardClass, "p-5")}>
+    <fieldset className={cn(cardClass, "flex min-w-0 flex-wrap gap-5 p-6")}>
       <legend className="sr-only">{title}</legend>
-      <h2 className="mb-4 font-semibold">{title}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+      <div className="flex-[1_1_220px]">
+        <h2 className="font-display text-lg font-semibold">{title}</h2>
+        {description && <p className="mt-1 text-muted-foreground">{description}</p>}
+      </div>
+      <div className="grid min-w-0 flex-[3_1_520px] content-start gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
   );
 }
@@ -311,7 +366,7 @@ function Field({
   const id = `field-${label.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
         {label}
         {required && <span className="text-destructive"> *</span>}
       </label>

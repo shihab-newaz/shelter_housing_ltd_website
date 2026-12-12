@@ -10,6 +10,7 @@ import { ROLE_LABELS } from "@/lib/admin-access";
 import { MIN_PASSWORD_LENGTH, PASSWORD_HINT } from "@/lib/password-rules";
 import type { AdminRole } from "@/server/db/schema";
 import { callApi } from "../api-client";
+import { DataTable, THead, Th } from "../data-table";
 import { selectClass } from "../styles";
 
 export interface TeamEntry {
@@ -138,25 +139,25 @@ export function AddPersonForm() {
 
 export function TeamTable({ entries, currentEmail }: { entries: TeamEntry[]; currentEmail: string }) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-background shadow-card">
-      <table className="w-full text-sm">
-        <thead className="border-b bg-muted/50 text-left text-muted-foreground">
-          <tr>
-            <th className="px-4 py-2 font-medium">Person</th>
-            <th className="px-4 py-2 font-medium">Role</th>
-            <th className="px-4 py-2 font-medium">Added</th>
-            <th className="px-4 py-2">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
+    <DataTable
+      summary={
+        <>
+          <strong className="font-semibold text-foreground">{entries.length}</strong> {entries.length === 1 ? "person" : "people"} can sign in
+        </>
+      }
+    >
+      <THead>
+        <Th>Person</Th>
+        <Th>Role</Th>
+        <Th>Added</Th>
+        <Th srOnly>Actions</Th>
+      </THead>
         <tbody>
           {entries.map((entry) => (
             <TeamRow key={entry.email} entry={entry} isYou={entry.email === currentEmail} />
           ))}
         </tbody>
-      </table>
-    </div>
+    </DataTable>
   );
 }
 
@@ -250,7 +251,7 @@ function TeamRow({ entry, isYou }: { entry: TeamEntry; isYou: boolean }) {
             >
               {pending ? "Removing…" : "Remove"}
             </Button>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setMode("idle")}>
+            <Button size="sm" variant="secondary" disabled={pending} onClick={() => setMode("idle")}>
               Cancel
             </Button>
           </span>
@@ -287,7 +288,7 @@ function TeamRow({ entry, isYou }: { entry: TeamEntry; isYou: boolean }) {
               <Button size="sm" type="submit" disabled={pending}>
                 {pending ? "Saving…" : "Set password"}
               </Button>
-              <Button size="sm" type="button" variant="ghost" disabled={pending} onClick={() => setMode("idle")}>
+              <Button size="sm" type="button" variant="secondary" disabled={pending} onClick={() => setMode("idle")}>
                 Cancel
               </Button>
             </span>
@@ -295,10 +296,10 @@ function TeamRow({ entry, isYou }: { entry: TeamEntry; isYou: boolean }) {
         )}
         {mode === "idle" && (
           <span className="inline-flex gap-1">
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setMode("password")}>
+            <Button size="sm" variant="secondary" disabled={pending} onClick={() => setMode("password")}>
               Set password
             </Button>
-            <Button size="sm" variant="ghost" className="text-destructive" disabled={pending} onClick={() => setMode("remove")}>
+            <Button size="sm" variant="destructive" className="" disabled={pending} onClick={() => setMode("remove")}>
               Remove
             </Button>
           </span>

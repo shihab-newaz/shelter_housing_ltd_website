@@ -118,6 +118,74 @@
   }
 }
 
+/* Admin panel theme (scoped to .admin-root, see docs/design handoff).
+   Overrides the shadcn tokens so every admin component picks it up; the public site is unaffected. */
+@layer base {
+  .admin-root {
+    --canvas: 145 20% 95%;
+    --muted-foreground: 162 17% 37%;
+    --accent: 142 26% 92%;
+    --accent-foreground: 165 43% 17%;
+    --destructive: 0 64% 46%;
+    --ring: 145 27% 38%;
+    --tile: 165 43% 17%;
+  }
+
+  .admin-root.dark {
+    --canvas: 150 5% 7%;
+    --background: 160 5% 11%;
+    --foreground: 150 4% 96%;
+    --card: 160 5% 11%;
+    --card-foreground: 150 4% 96%;
+    --popover: 160 5% 11%;
+    --popover-foreground: 150 4% 96%;
+    --primary: 145 27% 63%;
+    --primary-foreground: 156 44% 11%;
+    --muted: 150 5% 14%;
+    --muted-foreground: 150 5% 65%;
+    --accent: 150 8% 16%;
+    --accent-foreground: 150 4% 96%;
+    --destructive: 0 62% 52%;
+    --border: 150 4% 18%;
+    --input: 150 4% 18%;
+    --ring: 145 27% 63%;
+    --tile: 159 24% 23%;
+  }
+}
+
+/* Compact admin type: undo the public site's hero-sized headings and fluid body text. */
+@layer components {
+  .admin-root :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .admin-root :where(p, a) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .admin-root {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Three button styles in the admin: primary (default), secondary and danger (destructive).
+     Secondary is white with a border; the public site's brown secondary is left alone. */
+  .admin-root :is(button, a)[class~="bg-secondary"] {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    border: 1px solid hsl(var(--input));
+  }
+  .admin-root :is(button, a)[class~="bg-secondary"]:hover {
+    background-color: hsl(var(--accent));
+  }
+  .admin-root :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 2.75rem;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

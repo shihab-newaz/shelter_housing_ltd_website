@@ -40,27 +40,35 @@ export function ProjectActions({ id, title, slug, published }: { id: string; tit
   return (
     <div className="flex flex-wrap items-center gap-2">
       {published && (
-        <Button variant="ghost" asChild>
+        <Button variant="secondary" className="h-11" asChild>
           <a href={`/projects/${slug}`} target="_blank" rel="noreferrer">
             View on site
           </a>
         </Button>
       )}
-      <Button variant={published ? "outline" : "default"} disabled={pending} onClick={togglePublished}>
-        {published ? "Unpublish" : "Publish"}
-      </Button>
+      {/* Publishing a draft lives in the form's save bar, so it can save pending edits first. */}
+      {published && (
+        <Button variant="secondary" className="h-11" disabled={pending} onClick={togglePublished}>
+          Unpublish
+        </Button>
+      )}
       {confirmingDelete ? (
         <span className="inline-flex items-center gap-2 text-sm">
           Delete for good?
-          <Button variant="destructive" size="sm" disabled={pending} onClick={remove}>
+          <Button variant="destructive" className="h-11" disabled={pending} onClick={remove}>
             {pending ? "Deleting…" : "Delete"}
           </Button>
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setConfirmingDelete(false)}>
+          <Button variant="secondary" className="h-11" disabled={pending} onClick={() => setConfirmingDelete(false)}>
             Cancel
           </Button>
         </span>
       ) : (
-        <Button variant="ghost" className="text-destructive" disabled={pending} onClick={() => setConfirmingDelete(true)}>
+        <Button
+          variant="destructive"
+          className="h-11"
+          disabled={pending}
+          onClick={() => setConfirmingDelete(true)}
+        >
           Delete
         </Button>
       )}

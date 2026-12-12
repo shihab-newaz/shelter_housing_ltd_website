@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
 import { projectAdminDeps } from "@/server/app-deps";
 import { requireAdmin } from "@/server/auth/session";
 import { NotFoundError } from "@/server/errors";
 import { getProjectForEdit } from "@/server/services/project-admin";
 import { listProjectImages } from "@/server/services/project-media";
+import { Crumb } from "../../_shell/crumb";
+import { PageHeader } from "../../page-header";
+import { PublishBadge } from "../../publish-badge";
 import { ProjectForm } from "../project-form";
 import { ProjectActions } from "./project-actions";
 import { ProjectBrochure, ProjectPhotos } from "./project-media";
@@ -24,18 +25,13 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link href="/admin/projects" className="text-sm text-muted-foreground hover:underline">
-            ← Projects
-          </Link>
-          <h1 className="mt-1 flex items-center gap-3 font-display text-3xl font-semibold">
-            {project.title}
-            {project.published ? <Badge>Published</Badge> : <Badge variant="outline">Draft</Badge>}
-          </h1>
-        </div>
-        <ProjectActions id={project.id} title={project.title} slug={project.slug} published={project.published} />
-      </div>
+      <Crumb label={project.title} />
+      <PageHeader
+        title={project.title}
+        badge={<PublishBadge published={project.published} />}
+        description="Changes appear on the public site after you publish"
+        actions={<ProjectActions id={project.id} title={project.title} slug={project.slug} published={project.published} />}
+      />
 
       <ProjectForm
         // Remount after a save so the form shows exactly what the server stored.

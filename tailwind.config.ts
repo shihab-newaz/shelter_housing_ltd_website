@@ -33,6 +33,8 @@ export default {
         mono: ["var(--font-sans)"],
       },
       colors: {
+        canvas: "hsl(var(--canvas, var(--muted)))",
+        tile: "hsl(var(--tile, var(--primary)))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { callApi, isFailure } from "../api-client";
+import { DataTable, Dash, THead, Td, Th, Tr, rowLinkClass } from "../data-table";
+import { PublishBadge } from "../publish-badge";
 import { cardClass } from "../styles";
 
 export interface TestimonialListItem {
@@ -56,48 +57,74 @@ export function TestimonialsTable({ rows: initial }: { rows: TestimonialListItem
   }
 
   return (
-    <ul className={cn(cardClass, "divide-y")}>
-      {rows.map((row, index) => (
-        <li key={row.id} className="flex flex-wrap items-center gap-3 px-3 py-3 text-sm">
-          <div className="flex gap-1">
-            <Button size="icon" variant="ghost" className="h-8 w-8" disabled={pending || index === 0} onClick={() => move(index, -1)} aria-label={`Move ${row.author} up`}>
-              <ArrowUp />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8"
-              disabled={pending || index === rows.length - 1}
-              onClick={() => move(index, 1)}
-              aria-label={`Move ${row.author} down`}
-            >
-              <ArrowDown />
-            </Button>
-          </div>
-          <div className="min-w-0 flex-1">
-            <Link href={`/admin/testimonials/${row.id}`} className="font-medium hover:underline">
-              {row.author}
-            </Link>
-            {row.role && <span className="text-muted-foreground"> · {row.role}</span>}
-            <p className="truncate text-muted-foreground">“{row.quote}”</p>
-          </div>
-          {row.published ? <Badge>Published</Badge> : <Badge variant="outline">Draft</Badge>}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pending}
-            onClick={() =>
-              act(
-                `/api/admin/testimonials/${row.id}/${row.published ? "unpublish" : "publish"}`,
-                { method: "POST" },
-                row.published ? `${row.author}'s testimonial is now a draft` : `${row.author}'s testimonial is live`,
-              )
-            }
-          >
-            {row.published ? "Unpublish" : "Publish"}
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <DataTable
+      summary={
+        <>
+          <strong className="font-semibold text-foreground">{rows.length}</strong> {rows.length === 1 ? "testimonial" : "testimonials"}, in the order shown on the home page
+        </>
+      }
+    >
+      <THead>
+        <Th className="w-24">Order</Th>
+        <Th>Author</Th>
+        <Th>Role</Th>
+        <Th>Quote</Th>
+        <Th>Status</Th>
+        <Th>Publishing</Th>
+        <Th srOnly>Actions</Th>
+      </THead>
+      <tbody>
+        {rows.map((row, index) => (
+          <Tr key={row.id}>
+            <Td>
+              <div className="flex gap-1">
+                <Button size="icon" variant="secondary" className="h-8 w-8" disabled={pending || index === 0} onClick={() => move(index, -1)} aria-label={`Move ${row.author} up`}>
+                  <ArrowUp />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="secondary"
+                  className="h-8 w-8"
+                  disabled={pending || index === rows.length - 1}
+                  onClick={() => move(index, 1)}
+                  aria-label={`Move ${row.author} down`}
+                >
+                  <ArrowDown />
+                </Button>
+              </div>
+            </Td>
+            <Td className="whitespace-nowrap font-medium">{row.author}</Td>
+            <Td className="whitespace-nowrap">{row.role ?? <Dash />}</Td>
+            <Td className="max-w-[22rem] truncate text-muted-foreground" title={row.quote}>
+              “{row.quote}”
+            </Td>
+            <Td>
+              <PublishBadge published={row.published} />
+            </Td>
+            <Td>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                onClick={() =>
+                  act(
+                    `/api/admin/testimonials/${row.id}/${row.published ? "unpublish" : "publish"}`,
+                    { method: "POST" },
+                    row.published ? `${row.author}'s testimonial is now a draft` : `${row.author}'s testimonial is live`,
+                  )
+                }
+              >
+                {row.published ? "Unpublish" : "Publish"}
+              </Button>
+            </Td>
+            <Td className="text-right">
+              <Link href={`/admin/testimonials/${row.id}`} className={rowLinkClass} aria-label={`Edit ${row.author}'s testimonial`}>
+                Edit
+              </Link>
+            </Td>
+          </Tr>
+        ))}
+      </tbody>
+    </DataTable>
   );
 }
