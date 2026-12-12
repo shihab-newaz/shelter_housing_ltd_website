@@ -1,4 +1,4 @@
-import { Facebook, Instagram, Linkedin, Mail } from "lucide-react";
+import { Facebook, Instagram, Mail } from "lucide-react";
 
 export const footerLinks = {
   company: [
@@ -18,6 +18,5 @@ export const footerLinks = {
 export const socialLinks = [
   { icon: Facebook, href: "https://www.facebook.com/shelterhousinglimited", label: "Facebook" },
   { icon: Instagram, href: "https://www.instagram.com/shelterhousingltd/", label: "Instagram" },
-  { icon: Linkedin, href: "https://linkedin.com/in/Shelter%20Housing%20Limited", label: "LinkedIn" },
   { icon: Mail, href: "mailto:shelterhousinglimited@gmail.com", label: "Email" },
 ];
