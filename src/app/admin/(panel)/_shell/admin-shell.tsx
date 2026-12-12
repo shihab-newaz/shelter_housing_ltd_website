@@ -72,7 +72,7 @@ export function AdminShell({
         <aside
           className={cn(
             "sticky top-0 hidden h-screen flex-none border-r bg-card transition-[width] duration-200 ease-smooth lg:block",
-            collapsed ? "w-16" : "w-64",
+            collapsed ? "w-16" : "w-52",
           )}
         >
           <Sidebar {...shared} collapsed={collapsed} showSiteLink={false} />
