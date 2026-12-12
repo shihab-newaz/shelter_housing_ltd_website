@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, ExternalLink, Home, Inbox, MessageSquareQuote, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Building2, ExternalLink, Home, Inbox, MessageSquareQuote, Users, type LucideIcon } from "lucide-react";
 import { logo } from "@/assets/Logo";
 import type { AdminRole } from "@/server/db/schema";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin", label: "Overview", icon: Home, role: "admin" },
       { href: "/admin/inquiries", label: "Inquiries", icon: Inbox, role: "admin" },
+      { href: "/admin/analytics", label: "Analytics", icon: BarChart3, role: "admin" },
     ],
   },
   {
