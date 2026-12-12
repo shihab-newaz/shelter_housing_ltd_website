@@ -29,6 +29,8 @@ export interface PublicProject {
   parking: string | null;
   fullAddress: string | null;
   brochureKey: string | null;
+  /** ISO time of the last edit; the cache stores dates as strings, so it is one from the start. */
+  updatedAt: string;
   /** Cover first, then gallery order. Empty when the project has no photos yet. */
   images: PublicProjectImage[];
 }
@@ -98,6 +100,7 @@ async function withImages(db: Database, rows: ProjectRow[]): Promise<PublicProje
     parking: row.parking,
     fullAddress: row.fullAddress,
     brochureKey: row.brochureKey,
+    updatedAt: row.updatedAt.toISOString(),
     images: images
       .filter((image) => image.projectId === row.id)
       .map((image) => ({ key: image.key, alt: image.alt })),
