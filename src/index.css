@@ -82,36 +82,9 @@
     --transition-spring: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
     --transition-bounce: all 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Typography - Active Fonts */
-    --font-display: var(
-      --font-header-8
-    ); /* Change to --font-header-2, --font-header-3, etc. */
-    --font-sans: var(
-      --font-body-3
-    ); /* Change to --font-body-2, --font-body-3, etc. */
-    --font-mono: "JetBrains Mono", monospace;
-
-    /* Header Font Options - Try these one by one */
-    --font-header-1: "Playfair Display", serif; /* Elegant serif */
-    --font-header-2: "Syne", sans-serif; /* Bold modern */
-    --font-header-3: "Space Grotesk", sans-serif; /* Tech geometric */
-    --font-header-4: "Poppins", sans-serif; /* Modern rounded */
-    --font-header-5: "Bebas Neue", sans-serif; /* Impactful display */
-    --font-header-6: "Outfit", sans-serif; /* Contemporary geometric */
-    --font-header-7: "Clash Display", sans-serif; /* Bold futuristic */
-    --font-header-8: "Manrope", sans-serif; /* Sleek minimal */
-    --font-header-9: "DM Sans", sans-serif; /* Clean humanist */
-    --font-header-10: "Inter Tight", sans-serif; /* Geometric sans */
-
-    /* Body Font Options - Try these one by one */
-    --font-body-1: "Space Grotesk", sans-serif; /* Geometric modern */
-    --font-body-2: "Inter", sans-serif; /* Clean readable */
-    --font-body-3: "Plus Jakarta Sans", sans-serif; /* Contemporary sans */
-    --font-body-4: "Poppins", sans-serif; /* Modern rounded */
-    --font-body-5: "Outfit", sans-serif; /* Geometric readable */
-    --font-body-6: "JetBrains Mono", monospace; /* Technical clarity */
-    --font-body-7: "DM Mono", monospace; /* Minimal monospace */
-    --font-body-8: "Fira Sans", sans-serif; /* Humanist sans */
+    /* Type: Manrope for headings, Inter for everything else (self-hosted, see app/layout.tsx). */
+    --font-display: var(--font-manrope), system-ui, sans-serif;
+    --font-sans: var(--font-inter), system-ui, sans-serif;
   }
 
   .dark {
@@ -215,22 +188,6 @@
     font-family: var(--font-sans);
     @apply text-sm sm:text-base md:text-lg leading-relaxed;
     font-weight: 400;
-  }
-
-  /* Monospace for technical/accent text */
-  .text-mono {
-    font-family: var(--font-mono);
-    font-weight: 400;
-  }
-
-  .text-mono-light {
-    font-family: var(--font-mono);
-    font-weight: 200;
-  }
-
-  .text-mono-bold {
-    font-family: var(--font-mono);
-    font-weight: 800;
   }
 }
 

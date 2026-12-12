@@ -27,9 +27,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ['Playfair Display', 'serif'],
-        sans: ['Space Grotesk', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        display: ["var(--font-display)"],
+        sans: ["var(--font-sans)"],
+        // No monospace: figures use Inter's tabular numbers. Points `font-mono` at Inter too.
+        mono: ["var(--font-sans)"],
       },
       colors: {
         border: "hsl(var(--border))",
