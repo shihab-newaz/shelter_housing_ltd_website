@@ -11,8 +11,11 @@
   "r2_buckets": [
     {
       // Project images and brochures, served through /media.
+      // `remote`: local dev (`next dev`, `npm run preview`) uses the real bucket, like the
+      // local .env uses the production database. Needs `wrangler login`. Ignored on deploy.
       "binding": "MEDIA",
-      "bucket_name": "shelter-media"
+      "bucket_name": "shelter-media",
+      "remote": true
     },
     {
       // OpenNext incremental cache: rendered pages and cached data.

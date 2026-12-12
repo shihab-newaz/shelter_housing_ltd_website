@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { INQUIRY_STATUSES_LIST, INQUIRY_STATUS_LABELS, type InquiryStatusValue } from "@/lib/inquiry-status";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { countInquiriesByStatus, listInquiries } from "@/server/services/inquiry-inbox";
+import { PageHeader } from "../page-header";
+import { DataTable, Dash, THead, Td, Th, Tr, rowLinkClass } from "../data-table";
 import { cardClass } from "../styles";
 import { StatusBadge, formatReceived } from "./inquiry-ui";
+import { StatusFilter } from "./status-filter";
 
 export const metadata: Metadata = { title: "Inquiries" };
 
@@ -19,7 +23,7 @@ export default async function InquiriesPage({
 }) {
   const session = await requireAdmin();
   const params = await searchParams;
-  const status = (INQUIRY_STATUSES_LIST as readonly string[]).includes(params.status)
+  const status = (INQUIRY_STATUSES_LIST as readonly string[]).includes(params.status ?? "")
     ? (params.status as InquiryStatusValue)
     : undefined;
   const before = params.before ? new Date(params.before) : undefined;
@@ -33,82 +37,93 @@ export default async function InquiriesPage({
     }),
     countInquiriesByStatus({ db }, session),
   ]);
-  const total = counts.new + counts.contacted + counts.closed;
-
-  const tabs: { label: string; href: string; active: boolean; count: number }[] = [
-    { label: "All", href: "/admin/inquiries", active: !status, count: total },
-    ...INQUIRY_STATUSES_LIST.map((value) => ({
-      label: INQUIRY_STATUS_LABELS[value],
-      href: `/admin/inquiries?status=${value}`,
-      active: status === value,
-      count: counts[value],
-    })),
-  ];
+  const matching = status ? counts[status] : counts.new + counts.contacted + counts.closed;
+  const newestHref = status ? `/admin/inquiries?status=${status}` : "/admin/inquiries";
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold">Inquiries</h1>
-        <p className="mt-1 text-muted-foreground">Messages from the website&apos;s contact form, newest first.</p>
+      <PageHeader title="Inquiries" description="Messages from the public site. Times are shown in Asia/Dhaka." />
+
+      <div className={cn(cardClass, "flex flex-wrap items-end gap-4 p-4")}>
+        <StatusFilter status={status} counts={counts} />
+        {status && (
+          <Button variant="secondary" className="h-11" asChild>
+            <Link href="/admin/inquiries">Clear filter</Link>
+          </Button>
+        )}
       </div>
 
-      <nav aria-label="Filter by status" className="flex flex-wrap gap-1 text-sm">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.label}
-            href={tab.href}
-            aria-current={tab.active ? "page" : undefined}
-            className={cn(
-              "rounded-md px-3 py-1.5 hover:bg-muted",
-              tab.active ? "bg-background font-medium shadow-card" : "text-muted-foreground",
-            )}
-          >
-            {tab.label} <span className="text-muted-foreground">{tab.count}</span>
-          </Link>
-        ))}
-      </nav>
-
       {rows.length === 0 ? (
-        <div className={cn(cardClass, "p-10 text-center text-muted-foreground")}>
+        <p className={cn(cardClass, "p-10 text-center text-muted-foreground")}>
           {status ? `No ${INQUIRY_STATUS_LABELS[status].toLowerCase()} inquiries.` : "No inquiries yet."}
-        </div>
+        </p>
       ) : (
-        <ul className={cn(cardClass, "divide-y")}>
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link
-                href={`/admin/inquiries/${row.id}`}
-                className="grid gap-1 px-4 py-3 text-sm hover:bg-muted/50 sm:grid-cols-[1fr_auto] sm:gap-4"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("truncate", row.status === "new" && "font-semibold")}>{row.name}</span>
-                    <StatusBadge status={row.status} />
-                  </div>
-                  <div className="truncate text-muted-foreground">
-                    {row.email}
-                    {row.phone ? ` · ${row.phone}` : ""} · {row.message}
-                  </div>
-                </div>
-                <time dateTime={row.receivedAt.toISOString()} className="whitespace-nowrap text-muted-foreground">
-                  {formatReceived(row.receivedAt)}
-                </time>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {rows.length === PAGE_SIZE && (
-        <Link
-          href={`/admin/inquiries?${new URLSearchParams({
-            ...(status ? { status } : {}),
-            before: rows[rows.length - 1].receivedAt.toISOString(),
-          })}`}
-          className="text-sm text-primary underline"
+        <DataTable
+          summary={
+            <>
+              Showing <strong className="font-semibold text-foreground">{rows.length}</strong> of{" "}
+              <strong className="font-semibold text-foreground">{matching}</strong> {status ? `${INQUIRY_STATUS_LABELS[status].toLowerCase()} ` : ""}inquiries, newest first
+            </>
+          }
+          footer={
+            (before || rows.length === PAGE_SIZE) && (
+              <>
+                <span>
+                  {before && (
+                    <Button variant="secondary" asChild>
+                      <Link href={newestHref}>Newest</Link>
+                    </Button>
+                  )}
+                </span>
+                {rows.length === PAGE_SIZE && (
+                  <Button variant="secondary" asChild>
+                    <Link
+                      href={`/admin/inquiries?${new URLSearchParams({
+                        ...(status ? { status } : {}),
+                        before: rows[rows.length - 1].receivedAt.toISOString(),
+                      })}`}
+                    >
+                      Older
+                    </Link>
+                  </Button>
+                )}
+              </>
+            )
+          }
         >
-          Older inquiries
-        </Link>
+          <THead>
+            <Th>Name</Th>
+            <Th>Email</Th>
+            <Th>Phone</Th>
+            <Th>Message</Th>
+            <Th>Status</Th>
+            <Th>Received</Th>
+            <Th srOnly>Actions</Th>
+          </THead>
+          <tbody>
+            {rows.map((row) => (
+              <Tr key={row.id}>
+                <Td className="whitespace-nowrap font-medium">{row.name}</Td>
+                <Td>{row.email}</Td>
+                <Td className="whitespace-nowrap">{row.phone ?? <Dash />}</Td>
+                <Td className="max-w-[18rem] truncate text-muted-foreground" title={row.message}>
+                  {row.message}
+                </Td>
+                <Td>
+                  <StatusBadge status={row.status} />
+                </Td>
+                <Td className="whitespace-nowrap text-muted-foreground">
+                  <time dateTime={row.receivedAt.toISOString()}>{formatReceived(row.receivedAt)}</time>
+                </Td>
+                <Td className="text-right">
+                  <Link href={`/admin/inquiries/${row.id}`} className={rowLinkClass} aria-label={`View inquiry from ${row.name}`}>
+                    View
+                  </Link>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </DataTable>
       )}
     </div>
   );

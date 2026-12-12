@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Mail, Phone } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { NotFoundError } from "@/server/errors";
 import { getInquiry } from "@/server/services/inquiry-inbox";
+import { Crumb } from "../../_shell/crumb";
+import { PageHeader } from "../../page-header";
 import { cardClass } from "../../styles";
 import { StatusBadge, formatReceived } from "../inquiry-ui";
 import { InquiryActions } from "./inquiry-actions";
@@ -22,50 +26,66 @@ export default async function InquiryPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <Link href="/admin/inquiries" className="text-sm text-muted-foreground hover:underline">
-        ← Inquiries
-      </Link>
+      <Crumb label={inquiry.name} />
+      <PageHeader
+        title={inquiry.name}
+        badge={<StatusBadge status={inquiry.status} />}
+        description={
+          <>
+            Received {formatReceived(inquiry.receivedAt)}
+            {!inquiry.notificationSent && " · the email notification for this inquiry wasn’t sent"}
+          </>
+        }
+        actions={
+          <Button variant="secondary" className="h-11" asChild>
+            <Link href="/admin/inquiries">Back to inquiries</Link>
+          </Button>
+        }
+      />
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-3 font-display text-3xl font-semibold">
-            {inquiry.name}
-            <StatusBadge status={inquiry.status} />
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Received {formatReceived(inquiry.receivedAt)} (Dhaka)
-            {!inquiry.notificationSent && " · the email notification for this inquiry wasn't sent"}
-          </p>
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="flex min-w-0 flex-[2_1_480px] flex-col gap-6">
+          <section className={cn(cardClass, "p-6")}>
+            <h2 className="mb-3 font-display text-lg font-semibold">Message</h2>
+            <p className="whitespace-pre-wrap break-words leading-relaxed">{inquiry.message}</p>
+          </section>
+
+          <section className={cn(cardClass, "p-6")}>
+            <h2 className="mb-3 font-display text-lg font-semibold">Contact details</h2>
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Email</dt>
+                <dd className="break-all">{inquiry.email}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Phone</dt>
+                <dd>{inquiry.phone ?? "Not provided"}</dd>
+              </div>
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button className="h-11" asChild>
+                <a href={`mailto:${inquiry.email}`}>
+                  <Mail strokeWidth={1.5} /> Email
+                </a>
+              </Button>
+              {inquiry.phone && (
+                <Button variant="secondary" className="h-11" asChild>
+                  <a href={`tel:${inquiry.phone.replace(/[^\d+]/g, "")}`}>
+                    <Phone strokeWidth={1.5} /> Call
+                  </a>
+                </Button>
+              )}
+            </div>
+          </section>
         </div>
-        <InquiryActions id={inquiry.id} status={inquiry.status} canDelete={session.role === "owner"} />
+
+        <InquiryActions
+          id={inquiry.id}
+          status={inquiry.status}
+          receivedAt={inquiry.receivedAt.toISOString()}
+          canDelete={session.role === "owner"}
+        />
       </div>
-
-      <dl className={cn(cardClass, "grid gap-4 p-5 sm:grid-cols-2")}>
-        <div>
-          <dt className="text-sm text-muted-foreground">Email</dt>
-          <dd>
-            <a href={`mailto:${inquiry.email}`} className="text-primary underline">
-              {inquiry.email}
-            </a>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">Phone</dt>
-          <dd>
-            {inquiry.phone ? (
-              <a href={`tel:${inquiry.phone.replace(/[^\d+]/g, "")}`} className="text-primary underline">
-                {inquiry.phone}
-              </a>
-            ) : (
-              "Not provided"
-            )}
-          </dd>
-        </div>
-        <div className="sm:col-span-2">
-          <dt className="text-sm text-muted-foreground">Message</dt>
-          <dd className="mt-1 whitespace-pre-wrap break-words">{inquiry.message}</dd>
-        </div>
-      </dl>
     </div>
   );
 }

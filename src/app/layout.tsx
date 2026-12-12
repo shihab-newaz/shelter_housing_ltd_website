@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import Providers from "./providers";
 import {
@@ -11,6 +12,21 @@ import {
   serializeJsonLd,
 } from "@/lib/site";
 import "@/index.css";
+
+// Headings: Manrope · body: Inter (variable fonts from public/fonts, self-hosted by next/font).
+const manrope = localFont({
+  src: "../../public/fonts/manrope/Manrope-Variable.woff2",
+  weight: "200 800",
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const inter = localFont({
+  src: "../../public/fonts/inter/Inter-Variable.woff2",
+  weight: "100 900",
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -59,16 +75,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${manrope.variable} ${inter.variable}`}>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* Kept as a stylesheet (not next/font): index.css refers to these families by name. */}
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100;200;400;600;800&family=Playfair+Display:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationJsonLd()) }}

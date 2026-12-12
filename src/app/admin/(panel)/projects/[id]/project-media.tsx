@@ -99,7 +99,7 @@ export function ProjectPhotos({ projectId, images }: { projectId: string; images
             The cover is shown on project cards; the rest follow in this order on the project page. {UPLOAD_RULES.image.description}.
           </p>
         </div>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
           <Upload className="mr-2 h-4 w-4" aria-hidden /> Add photos
         </Button>
         <input
@@ -130,12 +130,12 @@ export function ProjectPhotos({ projectId, images }: { projectId: string; images
                 {image.isCover && <Badge className="absolute left-2 top-2">Cover</Badge>}
               </div>
               <div className="flex flex-wrap items-center gap-1 p-2">
-                <Button size="icon" variant="ghost" aria-label="Move earlier" disabled={busy || index === 0} onClick={() => move(index, -1)}>
+                <Button size="icon" variant="secondary" aria-label="Move earlier" disabled={busy || index === 0} onClick={() => move(index, -1)}>
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
                 <Button
                   size="icon"
-                  variant="ghost"
+                  variant="secondary"
                   aria-label="Move later"
                   disabled={busy || index === items.length - 1}
                   onClick={() => move(index, 1)}
@@ -145,7 +145,7 @@ export function ProjectPhotos({ projectId, images }: { projectId: string; images
                 {!image.isCover && (
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="secondary"
                     disabled={busy}
                     onClick={() => act(`/api/admin/projects/${projectId}/images/${image.id}/cover`, { method: "POST" }, "Cover changed")}
                   >
@@ -163,12 +163,12 @@ export function ProjectPhotos({ projectId, images }: { projectId: string; images
                       >
                         Remove
                       </Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(null)}>
+                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming(null)}>
                         Cancel
                       </Button>
                     </span>
                   ) : (
-                    <Button size="icon" variant="ghost" aria-label="Remove photo" disabled={busy} onClick={() => setConfirming(image.id)}>
+                    <Button size="icon" variant="secondary" aria-label="Remove photo" disabled={busy} onClick={() => setConfirming(image.id)}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   )}
@@ -233,12 +233,12 @@ export function ProjectBrochure({ projectId, brochureKey }: { projectId: string;
       <div className="flex flex-wrap items-center gap-2">
         {brochureKey ? (
           <>
-            <Button variant="ghost" asChild>
+            <Button variant="secondary" asChild>
               <a href={mediaUrl(brochureKey)} target="_blank" rel="noreferrer">
                 <FileText className="mr-2 h-4 w-4" aria-hidden /> Open current brochure
               </a>
             </Button>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
               Replace
             </Button>
             {confirming ? (
@@ -247,18 +247,18 @@ export function ProjectBrochure({ projectId, brochureKey }: { projectId: string;
                 <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>
                   Remove
                 </Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
                   Cancel
                 </Button>
               </span>
             ) : (
-              <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => setConfirming(true)}>
+              <Button type="button" variant="destructive" className="" disabled={busy} onClick={() => setConfirming(true)}>
                 Remove
               </Button>
             )}
           </>
         ) : (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
             <Upload className="mr-2 h-4 w-4" aria-hidden /> Upload brochure
           </Button>
         )}

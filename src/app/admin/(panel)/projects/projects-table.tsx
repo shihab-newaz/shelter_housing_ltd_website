@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Star } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { STATUS_LABELS } from "@/lib/project-form";
 import type { ProjectStatusValue } from "@/lib/project-status";
 import { cn } from "@/lib/utils";
 import { callApi, isFailure } from "../api-client";
+import { DataTable, THead, Td, Th, Tr, rowLinkClass } from "../data-table";
+import { PublishBadge } from "../publish-badge";
 import { cardClass } from "../styles";
 
 export interface ProjectListItem {
@@ -62,25 +63,30 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
   }
 
   return (
-    <div className={cn(cardClass, "overflow-x-auto")}>
-      <table className="w-full text-sm">
-        <thead className="border-b bg-muted/50 text-left text-muted-foreground">
-          <tr>
-            <th className="w-20 px-3 py-2 font-medium">Order</th>
-            <th className="px-3 py-2 font-medium">Project</th>
-            <th className="px-3 py-2 font-medium">Status</th>
-            <th className="px-3 py-2 font-medium">On the site</th>
-            <th className="px-3 py-2 font-medium">Featured</th>
-          </tr>
-        </thead>
+    <DataTable
+      summary={
+        <>
+          <strong className="font-semibold text-foreground">{rows.length}</strong> {rows.length === 1 ? "project" : "projects"}, in the order shown on the site
+        </>
+      }
+    >
+      <THead>
+        <Th className="w-24">Order</Th>
+        <Th>Project</Th>
+        <Th>Stage</Th>
+        <Th>Visibility</Th>
+        <Th>On the site</Th>
+        <Th>Featured</Th>
+        <Th srOnly>Actions</Th>
+      </THead>
         <tbody>
           {rows.map((project, index) => (
-            <tr key={project.id} className="border-b last:border-0">
-              <td className="px-3 py-2">
+            <Tr key={project.id}>
+              <Td>
                 <div className="flex gap-1">
                   <Button
                     size="icon"
-                    variant="ghost"
+                    variant="secondary"
                     className="h-8 w-8"
                     disabled={pending || index === 0}
                     onClick={() => move(index, -1)}
@@ -90,7 +96,7 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                   </Button>
                   <Button
                     size="icon"
-                    variant="ghost"
+                    variant="secondary"
                     className="h-8 w-8"
                     disabled={pending || index === rows.length - 1}
                     onClick={() => move(index, 1)}
@@ -99,8 +105,8 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                     <ArrowDown />
                   </Button>
                 </div>
-              </td>
-              <td className="px-3 py-2">
+              </Td>
+              <Td>
                 <div className="flex items-center gap-3">
                   {project.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -115,11 +121,13 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                     <div className="text-muted-foreground">{project.location}</div>
                   </div>
                 </div>
-              </td>
-              <td className="px-3 py-2">{STATUS_LABELS[project.status]}</td>
-              <td className="px-3 py-2">
+              </Td>
+              <Td>{STATUS_LABELS[project.status]}</Td>
+              <Td>
+                <PublishBadge published={project.published} />
+              </Td>
+              <Td>
                 <div className="flex items-center gap-2">
-                  {project.published ? <Badge>Published</Badge> : <Badge variant="outline">Draft</Badge>}
                   {project.published && (
                     <a
                       href={`/projects/${project.slug}`}
@@ -133,7 +141,7 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                   )}
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="secondary"
                     disabled={pending}
                     onClick={() =>
                       act(
@@ -146,11 +154,11 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                     {project.published ? "Unpublish" : "Publish"}
                   </Button>
                 </div>
-              </td>
-              <td className="px-3 py-2">
+              </Td>
+              <Td>
                 <Button
                   size="icon"
-                  variant="ghost"
+                  variant="secondary"
                   className="h-8 w-8"
                   disabled={pending}
                   aria-pressed={project.featured}
@@ -164,11 +172,15 @@ export function ProjectsTable({ projects }: { projects: ProjectListItem[] }) {
                 >
                   <Star className={cn(project.featured ? "fill-gold text-gold" : "text-muted-foreground")} />
                 </Button>
-              </td>
-            </tr>
+              </Td>
+              <Td className="text-right">
+                <Link href={`/admin/projects/${project.id}`} className={rowLinkClass} aria-label={`Edit ${project.title}`}>
+                  Edit
+                </Link>
+              </Td>
+            </Tr>
           ))}
         </tbody>
-      </table>
-    </div>
+    </DataTable>
   );
 }

@@ -3,7 +3,7 @@ import { INQUIRY_STATUS_LABELS, type InquiryStatusValue } from "@/lib/inquiry-st
 
 export function StatusBadge({ status }: { status: InquiryStatusValue }) {
   return (
-    <Badge variant={status === "new" ? "default" : status === "contacted" ? "secondary" : "outline"}>
+    <Badge className="rounded" variant={status === "new" ? "default" : status === "contacted" ? "secondary" : "outline"}>
       {INQUIRY_STATUS_LABELS[status]}
     </Badge>
   );

@@ -150,19 +150,19 @@ const About = () => {
                 <div className="text-2xl sm:text-3xl lg:text-4xl font-black text-sage mb-1 sm:mb-2">
                   {COMPANY_STATS.completed_projects}+
                 </div>
-                <div className="text-xs sm:text-sm text-muted-foreground text-mono-light">Completed Projects</div>
+                <div className="text-xs sm:text-sm text-muted-foreground">Completed Projects</div>
               </div>
               <div className="hover-lift p-4 rounded-lg bg-sage/5">
                 <div className="text-2xl sm:text-3xl lg:text-4xl font-black text-sage mb-1 sm:mb-2">
                   {COMPANY_STATS.happy_residents}+
                 </div>
-                <div className="text-xs sm:text-sm text-muted-foreground text-mono-light">Happy Residents</div>
+                <div className="text-xs sm:text-sm text-muted-foreground">Happy Residents</div>
               </div>
               <div className="hover-lift p-4 rounded-lg bg-sage/5">
                 <div className="text-2xl sm:text-3xl lg:text-4xl font-black text-sage mb-1 sm:mb-2">
                   {YEARS_OF_EXPERIENCE}+
                 </div>
-                <div className="text-xs sm:text-sm text-muted-foreground text-mono-light">Years Experience</div>
+                <div className="text-xs sm:text-sm text-muted-foreground">Years Experience</div>
               </div>
             </div>
 

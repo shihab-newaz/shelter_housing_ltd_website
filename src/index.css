@@ -82,36 +82,9 @@
     --transition-spring: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
     --transition-bounce: all 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    /* Typography - Active Fonts */
-    --font-display: var(
-      --font-header-8
-    ); /* Change to --font-header-2, --font-header-3, etc. */
-    --font-sans: var(
-      --font-body-3
-    ); /* Change to --font-body-2, --font-body-3, etc. */
-    --font-mono: "JetBrains Mono", monospace;
-
-    /* Header Font Options - Try these one by one */
-    --font-header-1: "Playfair Display", serif; /* Elegant serif */
-    --font-header-2: "Syne", sans-serif; /* Bold modern */
-    --font-header-3: "Space Grotesk", sans-serif; /* Tech geometric */
-    --font-header-4: "Poppins", sans-serif; /* Modern rounded */
-    --font-header-5: "Bebas Neue", sans-serif; /* Impactful display */
-    --font-header-6: "Outfit", sans-serif; /* Contemporary geometric */
-    --font-header-7: "Clash Display", sans-serif; /* Bold futuristic */
-    --font-header-8: "Manrope", sans-serif; /* Sleek minimal */
-    --font-header-9: "DM Sans", sans-serif; /* Clean humanist */
-    --font-header-10: "Inter Tight", sans-serif; /* Geometric sans */
-
-    /* Body Font Options - Try these one by one */
-    --font-body-1: "Space Grotesk", sans-serif; /* Geometric modern */
-    --font-body-2: "Inter", sans-serif; /* Clean readable */
-    --font-body-3: "Plus Jakarta Sans", sans-serif; /* Contemporary sans */
-    --font-body-4: "Poppins", sans-serif; /* Modern rounded */
-    --font-body-5: "Outfit", sans-serif; /* Geometric readable */
-    --font-body-6: "JetBrains Mono", monospace; /* Technical clarity */
-    --font-body-7: "DM Mono", monospace; /* Minimal monospace */
-    --font-body-8: "Fira Sans", sans-serif; /* Humanist sans */
+    /* Type: Manrope for headings, Inter for everything else (self-hosted, see app/layout.tsx). */
+    --font-display: var(--font-manrope), system-ui, sans-serif;
+    --font-sans: var(--font-inter), system-ui, sans-serif;
   }
 
   .dark {
@@ -142,6 +115,74 @@
     --border: 165 30% 20%;
     --input: 165 30% 20%;
     --ring: 145 27% 63%;
+  }
+}
+
+/* Admin panel theme (scoped to .admin-root, see docs/design handoff).
+   Overrides the shadcn tokens so every admin component picks it up; the public site is unaffected. */
+@layer base {
+  .admin-root {
+    --canvas: 145 20% 95%;
+    --muted-foreground: 162 17% 37%;
+    --accent: 142 26% 92%;
+    --accent-foreground: 165 43% 17%;
+    --destructive: 0 64% 46%;
+    --ring: 145 27% 38%;
+    --tile: 165 43% 17%;
+  }
+
+  .admin-root.dark {
+    --canvas: 150 5% 7%;
+    --background: 160 5% 11%;
+    --foreground: 150 4% 96%;
+    --card: 160 5% 11%;
+    --card-foreground: 150 4% 96%;
+    --popover: 160 5% 11%;
+    --popover-foreground: 150 4% 96%;
+    --primary: 145 27% 63%;
+    --primary-foreground: 156 44% 11%;
+    --muted: 150 5% 14%;
+    --muted-foreground: 150 5% 65%;
+    --accent: 150 8% 16%;
+    --accent-foreground: 150 4% 96%;
+    --destructive: 0 62% 52%;
+    --border: 150 4% 18%;
+    --input: 150 4% 18%;
+    --ring: 145 27% 63%;
+    --tile: 159 24% 23%;
+  }
+}
+
+/* Compact admin type: undo the public site's hero-sized headings and fluid body text. */
+@layer components {
+  .admin-root :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .admin-root :where(p, a) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .admin-root {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Three button styles in the admin: primary (default), secondary and danger (destructive).
+     Secondary is white with a border; the public site's brown secondary is left alone. */
+  .admin-root :is(button, a)[class~="bg-secondary"] {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    border: 1px solid hsl(var(--input));
+  }
+  .admin-root :is(button, a)[class~="bg-secondary"]:hover {
+    background-color: hsl(var(--accent));
+  }
+  .admin-root :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 2.75rem;
   }
 }
 
@@ -215,22 +256,6 @@
     font-family: var(--font-sans);
     @apply text-sm sm:text-base md:text-lg leading-relaxed;
     font-weight: 400;
-  }
-
-  /* Monospace for technical/accent text */
-  .text-mono {
-    font-family: var(--font-mono);
-    font-weight: 400;
-  }
-
-  .text-mono-light {
-    font-family: var(--font-mono);
-    font-weight: 200;
-  }
-
-  .text-mono-bold {
-    font-family: var(--font-mono);
-    font-weight: 800;
   }
 }
 

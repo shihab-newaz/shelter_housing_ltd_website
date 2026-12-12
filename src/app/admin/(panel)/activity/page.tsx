@@ -4,21 +4,28 @@ import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import type { AuditRow } from "@/server/db/schema";
 import { listAudit } from "@/server/services/audit";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { DataTable, Dash, THead, Td, Th, Tr } from "../data-table";
+import { PageHeader } from "../page-header";
 import { cardClass } from "../styles";
 
 export const metadata: Metadata = { title: "Activity" };
 
 const PAGE_SIZE = 50;
 
-const VERBS: Record<AuditRow["action"], string> = {
-  create: "created",
-  update: "edited",
-  publish: "published",
-  unpublish: "unpublished",
-  reorder: "reordered",
-  delete: "deleted",
+/** Past-tense label and the colour of the dot beside it. */
+const ACTIONS: Record<AuditRow["action"], { label: string; dot: string }> = {
+  create: { label: "Created", dot: "bg-sage" },
+  update: { label: "Edited", dot: "bg-muted-foreground" },
+  publish: { label: "Published", dot: "bg-primary" },
+  unpublish: { label: "Unpublished", dot: "bg-gold" },
+  reorder: { label: "Reordered", dot: "bg-muted-foreground" },
+  delete: { label: "Deleted", dot: "bg-destructive" },
 };
+
+const ENTITY_LABELS: Record<AuditRow["entityType"], string> = { project: "Project", testimonial: "Testimonial" };
+
 
 const FIELD_LABELS: Record<string, string> = {
   title: "title",
@@ -48,48 +55,77 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold">Activity</h1>
-        <p className="mt-1 text-muted-foreground">Every change to projects and testimonials, newest first. This list can&apos;t be edited.</p>
-      </div>
+      <PageHeader
+        title="Activity"
+        description="Every change to projects and testimonials, newest first. This list can’t be edited. Times are shown in Asia/Dhaka."
+      />
 
       {entries.length === 0 ? (
-        <div className={cn(cardClass, "p-10 text-center text-muted-foreground")}>No activity yet.</div>
+        <p className={cn(cardClass, "p-10 text-center text-muted-foreground")}>No activity yet.</p>
       ) : (
-        <ol className={cn(cardClass, "divide-y")}>
-          {entries.map((entry) => (
-            <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
-              <span>
-                <span className="font-medium">{entry.actorEmail}</span> {VERBS[entry.action]}{" "}
-                {entry.action === "reorder" ? (
-                  "the projects"
-                ) : (
-                  <>
-                    {entry.entityType} <span className="font-medium">{entry.entityLabel}</span>
-                  </>
+        <DataTable
+          summary={
+            <>
+              Showing <strong className="font-semibold text-foreground">{entries.length}</strong> {entries.length === 1 ? "entry" : "entries"}
+            </>
+          }
+          footer={
+            (beforeDate || entries.length === PAGE_SIZE) && (
+              <>
+                <span>
+                  {beforeDate && (
+                    <Button variant="secondary" asChild>
+                      <Link href="/admin/activity">Newest</Link>
+                    </Button>
+                  )}
+                </span>
+                {entries.length === PAGE_SIZE && (
+                  <Button variant="secondary" asChild>
+                    <Link href={`/admin/activity?before=${encodeURIComponent(entries[entries.length - 1].at.toISOString())}`}>Older</Link>
+                  </Button>
                 )}
-                {entry.changedFields?.length ? (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    ({entry.changedFields.map((field) => FIELD_LABELS[field] ?? field).join(", ")})
-                  </span>
-                ) : null}
-              </span>
-              <time dateTime={entry.at.toISOString()} className="text-muted-foreground">
-                {entry.at.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })}
-              </time>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {entries.length === PAGE_SIZE && (
-        <Link
-          href={`/admin/activity?before=${encodeURIComponent(entries[entries.length - 1].at.toISOString())}`}
-          className="text-sm text-primary underline"
+              </>
+            )
+          }
         >
-          Older activity
-        </Link>
+          <THead>
+            <Th>Time</Th>
+            <Th>User</Th>
+            <Th>Action</Th>
+            <Th>Type</Th>
+            <Th>Name</Th>
+            <Th>Changes</Th>
+          </THead>
+          <tbody>
+            {entries.map((entry) => {
+              const action = ACTIONS[entry.action];
+              const changes = entry.changedFields?.map((field) => FIELD_LABELS[field] ?? field).join(", ");
+              return (
+                <Tr key={entry.id}>
+                  <Td className="whitespace-nowrap text-muted-foreground">
+                    <time dateTime={entry.at.toISOString()}>
+                      {entry.at.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })}
+                    </time>
+                  </Td>
+                  <Td className="whitespace-nowrap">{entry.actorEmail}</Td>
+                  <Td className="whitespace-nowrap">
+                    <span className="inline-flex items-center gap-2">
+                      <span aria-hidden className={cn("size-2 rounded-full", action.dot)} />
+                      {action.label}
+                    </span>
+                  </Td>
+                  <Td className="whitespace-nowrap">{entry.action === "reorder" ? <Dash /> : ENTITY_LABELS[entry.entityType]}</Td>
+                  <Td className="max-w-[16rem] truncate font-medium" title={entry.entityLabel}>
+                    {entry.action === "reorder" ? `All ${entry.entityType}s` : entry.entityLabel}
+                  </Td>
+                  <Td className="max-w-[16rem] truncate text-muted-foreground" title={changes}>
+                    {changes || <Dash />}
+                  </Td>
+                </Tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
       )}
     </div>
   );

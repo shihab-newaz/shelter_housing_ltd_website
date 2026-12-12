@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -68,7 +67,6 @@ export function TestimonialForm({ id, published = false, initial }: Props) {
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
       <div className={cn(cardClass, "space-y-4 p-5")}>
-        {id && <div>{published ? <Badge>Published</Badge> : <Badge variant="outline">Draft</Badge>}</div>}
         <div className="space-y-1.5">
           <label htmlFor="quote" className="text-sm font-medium">
             Quote <span className="text-destructive">*</span>
@@ -106,7 +104,7 @@ export function TestimonialForm({ id, published = false, initial }: Props) {
         {id && (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={pending}
             onClick={() =>
               runAction(
@@ -120,7 +118,7 @@ export function TestimonialForm({ id, published = false, initial }: Props) {
             {published ? "Unpublish" : "Publish"}
           </Button>
         )}
-        <Button type="button" variant="ghost" asChild>
+        <Button type="button" variant="secondary" asChild>
           <Link href="/admin/testimonials">Cancel</Link>
         </Button>
         {id &&
@@ -141,12 +139,12 @@ export function TestimonialForm({ id, published = false, initial }: Props) {
               >
                 Delete
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmingDelete(false)}>
                 Cancel
               </Button>
             </span>
           ) : (
-            <Button type="button" variant="ghost" className="ml-auto text-destructive" onClick={() => setConfirmingDelete(true)}>
+            <Button type="button" variant="destructive" className="ml-auto " onClick={() => setConfirmingDelete(true)}>
               Delete
             </Button>
           ))}
