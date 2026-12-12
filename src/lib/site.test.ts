@@ -5,7 +5,9 @@ describe("organization JSON-LD", () => {
   it("describes the company with absolute URLs and only http(s) social profiles", () => {
     const data = organizationJsonLd();
 
-    expect(data["@type"]).toBe("Organization");
+    expect(data["@type"]).toBe("RealEstateAgent");
+    expect(data.address.addressCountry).toBe("BD");
+    expect(data.openingHoursSpecification[0].dayOfWeek).toHaveLength(6);
     expect(data.url).toBe(SITE_URL);
     expect(data.logo.startsWith(SITE_URL)).toBe(true);
     expect(data.sameAs.length).toBeGreaterThan(0);

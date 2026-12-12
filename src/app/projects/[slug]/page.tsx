@@ -10,8 +10,8 @@ import ProjectGallery from "@/components/ProjectGallery";
 import { mediaUrl } from "@/lib/media";
 import { toProjectView } from "@/lib/project-view";
 import { projectFilters } from "@/constants/projectFilters";
-import { DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/site";
-import { projectDescription } from "@/lib/project-seo";
+import { DEFAULT_OG_IMAGE, SITE_NAME, serializeJsonLd } from "@/lib/site";
+import { projectDescription, projectJsonLd } from "@/lib/project-seo";
 import { getPublishedProject, getPublishedProjects } from "@/server/public-data";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -53,6 +53,12 @@ export default async function ProjectPage({ params }: Props) {
 
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(projectJsonLd(project, project.images.map((image) => mediaUrl(image.key)))),
+        }}
+      />
       <Navbar />
       <main className="bg-muted pt-28 pb-16 sm:pt-32">
         <div className="max-w-6xl mx-auto px-4">
