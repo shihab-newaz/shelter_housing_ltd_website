@@ -63,7 +63,7 @@ export default async function ProjectPage({ params }: Props) {
             <ArrowLeft className="h-4 w-4" />
             All projects
           </Link>
-          <p className="text-sm font-semibold uppercase tracking-wide text-gold mb-2">{statusLabel}</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-secondary mb-2">{statusLabel}</p>
           <h1 className="text-3xl md:text-5xl font-bold text-primary mb-2">{project.title}</h1>
           <p className="text-muted-foreground text-lg mb-8">{project.location}</p>
 
