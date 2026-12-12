@@ -19,6 +19,7 @@ import { slugify } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { callApi, isFailure } from "../api-client";
 import { cardClass, selectClass } from "../styles";
+import { NO_PENDING_MEDIA, PendingBrochure, PendingPhotos, uploadPendingMedia, type PendingMedia } from "./pending-media";
 
 /** The form's state: everything is a string while editing, except the list and the checkbox. */
 export interface ProjectFormValues {
@@ -78,13 +79,17 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSaving] = useTransition();
+  // New projects only: files chosen here upload once the draft exists.
+  const [media, setMedia] = useState<PendingMedia>(NO_PENDING_MEDIA);
+  const [uploading, setUploading] = useState<{ label: string; fraction: number } | null>(null);
 
   const set = <K extends keyof ProjectFormValues>(key: K, value: ProjectFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
 
   const slugPreview = values.slug.trim() || (projectId ? initial.slug : slugify(values.title));
 
-  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  const dirty =
+    JSON.stringify(values) !== JSON.stringify(initial) || media.photos.length > 0 || media.brochure !== null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -122,13 +127,24 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         router.refresh();
         return;
       }
-      toast({ title: "Saved", description: published ? "The public page updates within seconds." : undefined });
       if (projectId) {
+        toast({ title: "Saved", description: published ? "The public page updates within seconds." : undefined });
         setValues((current) => ({ ...current, slug: result.data.slug }));
         router.refresh();
-      } else {
-        router.push(`/admin/projects/${result.data.id}`);
+        return;
       }
+      const failed = await uploadPendingMedia(result.data.id, media, (label, fraction) => setUploading({ label, fraction }));
+      setUploading(null);
+      if (failed.length > 0) {
+        toast({
+          title: "Draft created, but some files didn't upload",
+          description: `${failed.join(", ")}. Add them again on this page.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Draft created" });
+      }
+      router.push(`/admin/projects/${result.data.id}`);
     });
   }
 
@@ -144,18 +160,31 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
           hint={
             slugLocked
               ? "Locked: this project has been published, and its link may already be shared."
-              : `shelterhousinglimited.com/projects/${slugPreview || "…"}`
+              : projectId
+                ? `shelterhousinglimited.com/projects/${slugPreview || "…"}`
+                : "Made from the title. You can change it after creating the draft."
           }
         >
-          {(id) => (
-            <Input
-              id={id}
-              value={values.slug}
-              placeholder={projectId ? initial.slug : slugify(values.title) || "generated from the title"}
-              disabled={slugLocked}
-              onChange={(e) => set("slug", e.target.value)}
-            />
-          )}
+          {(id) =>
+            projectId ? (
+              <Input
+                id={id}
+                value={values.slug}
+                placeholder={initial.slug}
+                disabled={slugLocked}
+                onChange={(e) => set("slug", e.target.value)}
+              />
+            ) : (
+              // New project: the server makes the URL from the title, so it only shows here.
+              <Input
+                id={id}
+                value={slugPreview}
+                placeholder="generated from the title"
+                readOnly
+                className="bg-muted/50 text-muted-foreground focus-visible:ring-0"
+              />
+            )
+          }
         </Field>
         <Field label="Location" error={errors.location} required>
           {(id) => <Input id={id} value={values.location} onChange={(e) => set("location", e.target.value)} />}
@@ -239,6 +268,21 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         </div>
       </Section>
 
+      {!projectId && (
+        <>
+          <Section title="Photos" description="Uploaded when you create the draft">
+            <div className="sm:col-span-2">
+              <PendingPhotos photos={media.photos} onChange={(photos) => setMedia((m) => ({ ...m, photos }))} disabled={saving} />
+            </div>
+          </Section>
+          <Section title="Brochure" description="Uploaded when you create the draft">
+            <div className="sm:col-span-2">
+              <PendingBrochure brochure={media.brochure} onChange={(brochure) => setMedia((m) => ({ ...m, brochure }))} disabled={saving} />
+            </div>
+          </Section>
+        </>
+      )}
+
       <div
         className={cn(
           cardClass,
@@ -246,7 +290,13 @@ export function ProjectForm({ projectId, initial, slugLocked, published = false 
         )}
       >
         <span role="status" className="text-muted-foreground">
-          {dirty ? "Unsaved changes" : projectId ? "All changes saved" : ""}
+          {uploading
+            ? `${uploading.label}… ${Math.round(uploading.fraction * 100)}%`
+            : dirty
+              ? "Unsaved changes"
+              : projectId
+                ? "All changes saved"
+                : ""}
         </span>
         <span className="flex flex-wrap gap-2">
           {projectId ? (
