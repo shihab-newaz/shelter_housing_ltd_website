@@ -10,6 +10,8 @@ import FloatingContactWidget from "@/components/FloatingContactWidget";
 import { getPublishedProjects, getPublishedTestimonials } from "@/server/public-data";
 import { toProjectView } from "@/lib/project-view";
 
+export const metadata = { alternates: { canonical: "/" } };
+
 // Rendered once and cached; refreshed when the `projects` or `testimonials` tag is revalidated.
 export default async function HomePage() {
   const [publishedProjects, testimonials] = await Promise.all([getPublishedProjects(), getPublishedTestimonials()]);

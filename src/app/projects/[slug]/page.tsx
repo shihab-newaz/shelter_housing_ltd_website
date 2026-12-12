@@ -10,7 +10,7 @@ import ProjectGallery from "@/components/ProjectGallery";
 import { mediaUrl } from "@/lib/media";
 import { toProjectView } from "@/lib/project-view";
 import { projectFilters } from "@/constants/projectFilters";
-import { SITE_NAME } from "@/lib/site";
+import { DEFAULT_OG_IMAGE, SITE_NAME } from "@/lib/site";
 import { projectDescription } from "@/lib/project-seo";
 import { getPublishedProject, getPublishedProjects } from "@/server/public-data";
 
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${project.title}, ${project.location} | ${SITE_NAME}`;
   const description = projectDescription(project);
   const cover = project.images[0];
-  const images = cover ? [{ url: mediaUrl(cover.key), alt: cover.alt || project.title }] : undefined;
+  const images = [cover ? { url: mediaUrl(cover.key), alt: cover.alt || project.title } : { url: DEFAULT_OG_IMAGE, alt: SITE_NAME }];
 
   return {
     title,

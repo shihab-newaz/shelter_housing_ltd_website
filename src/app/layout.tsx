@@ -33,17 +33,7 @@ export const metadata: Metadata = {
   title: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
   authors: [{ name: SITE_NAME }],
-  keywords: [
-    "luxury real estate",
-    "premium housing",
-    "property development",
-    "residential projects",
-    "commercial development",
-    "Dhaka",
-    "Bangladesh",
-  ],
   robots: { index: true, follow: true },
-  alternates: { canonical: "/" },
   verification: { google: "wEoUpilGQLNY-C2KNydC_J2wgLtmxp0zFnRTXWl0A2w" },
   icons: {
     icon: [

@@ -68,7 +68,7 @@ export default function ProjectDetailsContent({
                     <MapPin className="h-6 w-6" />
                 </div>
                 <div>
-                    <h3 className="font-bold text-primary text-lg mb-1">Project Location</h3>
+                    <h2 className="font-bold text-primary text-lg mb-1">Project Location</h2>
                     <p className="text-muted-foreground text-base leading-relaxed">
                         {project.details?.fullAddress || project.location}
                     </p>
@@ -77,10 +77,10 @@ export default function ProjectDetailsContent({
 
             {/* Project Details Grid */}
             <div>
-                <h3 className={STYLES.sectionTitle}>
+                <h2 className={STYLES.sectionTitle}>
                     <Building className="h-5 w-5 text-gold" />
                     Project Specifications
-                </h3>
+                </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <DetailItem icon={Ruler} label="Land Area" value={project.landArea} />
                     <DetailItem icon={Layers} label="No. of Floors" value={project.details?.floors || project.buildingHeight} />
@@ -94,10 +94,10 @@ export default function ProjectDetailsContent({
             {/* Flat Sizes */}
             {project.flatSizes && project.flatSizes.length > 0 && (
                 <div>
-                    <h3 className={STYLES.sectionTitle}>
+                    <h2 className={STYLES.sectionTitle}>
                         <Home className="h-5 w-5 text-gold" />
                         {project.status === ProjectStatus.COMPLETED ? "Flat Sizes" : "Available Flat Sizes"}
-                    </h3>
+                    </h2>
                     <div className="flex flex-wrap gap-3">
                         {project.flatSizes.map((size, index) => (
                             <Badge

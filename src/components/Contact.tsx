@@ -152,7 +152,7 @@ const Contact = () => {
                       <Icon className="w-5 h-5 text-sage" />
                     </div>
                     <div>
-                      <h4 className="font-semibold text-primary mb-1">{info.title}</h4>
+                      <h3 className="font-sans text-lg sm:text-xl md:text-2xl lg:text-3xl font-semibold text-primary mb-1">{info.title}</h3>
                       {info.details.map((detail, index) => (
                         <p key={index} className="text-muted-foreground">{detail}</p>
                       ))}
